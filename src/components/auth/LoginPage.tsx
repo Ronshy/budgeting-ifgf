@@ -239,24 +239,6 @@ export function LoginPage() {
             </button>
           </form>
 
-          {/* Demo Credentials */}
-          <div
-            style={{
-              marginTop: '20px',
-              padding: '12px 14px',
-              background: '#f0fdf4',
-              border: '1px solid #bbf7d0',
-              borderRadius: '8px',
-            }}
-          >
-            <p style={{ fontSize: '12px', color: '#166534', lineHeight: '1.5', margin: 0 }}>
-              <strong>Demo Login:</strong>
-              <br />
-              Email: <code>admin@company.com</code>
-              <br />
-              Password: <code>admin123</code>
-            </p>
-          </div>
         </div>
 
         {/* Footer */}

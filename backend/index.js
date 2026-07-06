@@ -1,8 +1,17 @@
 const express = require('express');
 const cors = require('cors');
 const mysql = require('mysql');
-const nodemailer = require('nodemailer');
+const Mailjet = require('node-mailjet');
 require('dotenv').config();
+
+// Configure Mailjet
+let mailjetClient = null;
+if (process.env.MJ_APIKEY_PUBLIC && process.env.MJ_APIKEY_PUBLIC !== 'your_mailjet_api_key_here') {
+  mailjetClient = Mailjet.apiConnect(process.env.MJ_APIKEY_PUBLIC, process.env.MJ_APIKEY_PRIVATE);
+  console.log('✓ Mailjet configured (from: ' + process.env.MJ_FROM_EMAIL + ')');
+} else {
+  console.warn('⚠ Mailjet not configured: Set MJ_APIKEY_PUBLIC and MJ_APIKEY_PRIVATE in .env to enable email notifications.');
+}
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -44,29 +53,13 @@ pool.getConnection((err, connection) => {
   }
 });
 
-// ─── Email Transporter ────────────────────────────────────────────────────────
-
-const transporter = nodemailer.createTransport({
-  host: process.env.SMTP_HOST || 'smtp.gmail.com',
-  port: parseInt(process.env.SMTP_PORT || '587'),
-  secure: false, // true for 465, false for 587 (STARTTLS)
-  auth: {
-    user: process.env.SMTP_USER,
-    pass: process.env.SMTP_PASS,
-  },
-});
-
-// Verify email config on startup (non-blocking)
-transporter.verify((err) => {
-  if (err) {
-    console.warn('⚠ Email transporter not configured:', err.message);
-    console.warn('  → Set SMTP_USER and SMTP_PASS in .env to enable email notifications.');
-  } else {
-    console.log('✓ Email transporter ready (' + process.env.SMTP_USER + ')');
-  }
-});
+// ─── Email (Mailjet) ──────────────────────────────────────────────────────────
 
 const APP_URL = process.env.APP_URL || 'http://localhost:3000';
+const MJ_FROM = {
+  Email: process.env.MJ_FROM_EMAIL || 'noreply@yourdomain.com',
+  Name: process.env.MJ_FROM_NAME || 'Budgeting IFGF',
+};
 
 /**
  * Send approval notification email to a list of approvers.
@@ -74,8 +67,8 @@ const APP_URL = process.env.APP_URL || 'http://localhost:3000';
  * @param {object} poData - { nomorPO, namaKegiatan, departemen, submittedBy }
  */
 async function sendApproverEmails(approvers, poData) {
-  if (!process.env.SMTP_USER || !process.env.SMTP_PASS) {
-    console.warn('⚠ Skipping emails: SMTP credentials not configured.');
+  if (!mailjetClient) {
+    console.warn('⚠ Skipping emails: Mailjet not configured.');
     return { sent: 0, failed: 0 };
   }
 
@@ -84,32 +77,39 @@ async function sendApproverEmails(approvers, poData) {
 
   for (const approver of approvers) {
     try {
-      await transporter.sendMail({
-        from: `"Budgeting IFGF" <${process.env.SMTP_USER}>`,
-        to: approver.email,
-        subject: 'Notifikasi Approval Baru',
-        html: `
-          <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0;">
-            <div style="background: linear-gradient(135deg, #2563eb, #1d4ed8); padding: 28px 32px; text-align: center;">
-              <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">Budgeting IFGF</h1>
-            </div>
-            <div style="padding: 32px;">
-              <p style="font-size: 16px; color: #0f172a; margin: 0 0 8px;">Halo, <strong>${approver.nama}</strong></p>
-              <p style="font-size: 15px; color: #334155; line-height: 1.6; margin: 0 0 24px;">
-                Anda memiliki lembar approval baru.
-              </p>
-              <div style="text-align: center; margin: 24px 0;">
-                <a href="${APP_URL}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 32px; border-radius: 8px; font-size: 14px; font-weight: 600;">Buka Aplikasi</a>
-              </div>
-              <p style="font-size: 12px; color: #94a3b8; text-align: center; margin: 24px 0 0;">Email ini dikirim otomatis oleh sistem Budgeting IFGF.</p>
-            </div>
-          </div>
-        `,
-      });
+      await mailjetClient
+        .post('send', { version: 'v3.1' })
+        .request({
+          Messages: [
+            {
+              From: MJ_FROM,
+              To: [{ Email: approver.email, Name: approver.nama }],
+              Subject: 'Notifikasi Approval Baru',
+              HTMLPart: `
+                <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0;">
+                  <div style="background: linear-gradient(135deg, #2563eb, #1d4ed8); padding: 28px 32px; text-align: center;">
+                    <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">Budgeting IFGF</h1>
+                  </div>
+                  <div style="padding: 32px;">
+                    <p style="font-size: 16px; color: #0f172a; margin: 0 0 8px;">Halo, <strong>${approver.nama}</strong></p>
+                    <p style="font-size: 15px; color: #334155; line-height: 1.6; margin: 0 0 24px;">
+                      Anda memiliki lembar approval baru.
+                    </p>
+                    <div style="text-align: center; margin: 24px 0;">
+                      <a href="${APP_URL}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 32px; border-radius: 8px; font-size: 14px; font-weight: 600;">Buka Aplikasi</a>
+                    </div>
+                    <p style="font-size: 12px; color: #94a3b8; text-align: center; margin: 24px 0 0;">Email ini dikirim otomatis oleh sistem Budgeting IFGF.</p>
+                  </div>
+                </div>
+              `,
+            },
+          ],
+        });
       console.log(`  ✓ Email sent to ${approver.email}`);
       sent++;
     } catch (err) {
-      console.error(`  ✗ Failed to send email to ${approver.email}:`, err.message);
+      const errorMsg = err.response ? JSON.stringify(err.response.body) : err.message;
+      console.error(`  ✗ Failed to send email to ${approver.email}:`, errorMsg);
       failed++;
     }
   }
@@ -160,10 +160,14 @@ app.put('/api/departments/:name/budget', async (req, res) => {
 app.get('/api/users', async (req, res) => {
   try {
     const sql = `
-      SELECT u.id, u.nama, u.email, u.password, u.role, d.nama AS departemen, u.phone, 
+      SELECT u.id, u.nama, u.email, u.password, u.role, 
+             GROUP_CONCAT(d.nama SEPARATOR ', ') AS departemen, 
+             u.phone, 
              DATE_FORMAT(u.join_date, '%Y-%m-%d') AS joinDate
       FROM users u
-      JOIN departments d ON u.departemen_id = d.id
+      LEFT JOIN user_departments ud ON u.id = ud.user_id
+      LEFT JOIN departments d ON ud.department_id = d.id
+      GROUP BY u.id
       ORDER BY u.id ASC
     `;
     const users = await dbQuery(sql);
@@ -189,16 +193,27 @@ app.post('/api/users', async (req, res) => {
       return res.status(400).json({ message: 'Email sudah digunakan oleh user lain!' });
     }
 
-    // Resolve department ID from department name
-    const departemenId = await getDepartmentId(departemen);
+    // Resolve department IDs from department names (can be comma-separated)
+    const deptNames = departemen.split(',').map(d => d.trim()).filter(Boolean);
+    const deptIds = [];
+    for (const name of deptNames) {
+      const deptId = await getDepartmentId(name);
+      deptIds.push(deptId);
+    }
+    
     const joinDate = new Date().toISOString().split('T')[0];
 
     const insertSql = `
-      INSERT INTO users (nama, email, password, role, departemen_id, phone, join_date)
-      VALUES (?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO users (nama, email, password, role, phone, join_date)
+      VALUES (?, ?, ?, ?, ?, ?)
     `;
-    const result = await dbQuery(insertSql, [nama, email, password, role, departemenId, phone, joinDate]);
+    const result = await dbQuery(insertSql, [nama, email, password, role, phone, joinDate]);
     const insertId = result.insertId;
+
+    // Link user to departments
+    for (const deptId of deptIds) {
+      await dbQuery('INSERT INTO user_departments (user_id, department_id) VALUES (?, ?)', [insertId, deptId]);
+    }
 
     // Return the newly created user object
     res.status(201).json({
@@ -233,15 +248,20 @@ app.put('/api/users/:id', async (req, res) => {
       return res.status(400).json({ message: 'Email sudah digunakan oleh user lain!' });
     }
 
-    // Resolve department ID
-    const departemenId = await getDepartmentId(departemen);
-
     const updateSql = `
       UPDATE users 
-      SET nama = ?, email = ?, password = ?, role = ?, departemen_id = ?, phone = ?
+      SET nama = ?, email = ?, password = ?, role = ?, phone = ?
       WHERE id = ?
     `;
-    await dbQuery(updateSql, [nama, email, password, role, departemenId, phone, userId]);
+    await dbQuery(updateSql, [nama, email, password, role, phone, userId]);
+
+    // Update department links: delete existing and insert new
+    await dbQuery('DELETE FROM user_departments WHERE user_id = ?', [userId]);
+    const deptNames = departemen.split(',').map(d => d.trim()).filter(Boolean);
+    for (const name of deptNames) {
+      const deptId = await getDepartmentId(name);
+      await dbQuery('INSERT INTO user_departments (user_id, department_id) VALUES (?, ?)', [userId, deptId]);
+    }
 
     // Retrieve the updated user's joinDate
     const userResult = await dbQuery("SELECT DATE_FORMAT(join_date, '%Y-%m-%d') as joinDate FROM users WHERE id = ?", [userId]);
@@ -427,7 +447,7 @@ app.post('/api/purchase-orders', async (req, res) => {
     // Insert PO
     const insertPO = `
       INSERT INTO purchase_orders (nomor_po, nama_kegiatan, department_id, budget_allocation_id, is_off_budget, keterangan, total_nilai, submitted_by, submitted_at, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending_1')
     `;
     const poResult = await dbQuery(insertPO, [
       poNumber, namaKegiatan, departemenId, budgetAllocationId,
@@ -446,13 +466,14 @@ app.post('/api/purchase-orders', async (req, res) => {
 
     console.log(`✓ PO ${poNumber} created (ID: ${poId})`);
 
-    // Find approvers in the same department (matches Approval 1, Approval 2, or Approval 3)
+    // Find approvers in the same department (matches Approval 1 initially)
     const approversSql = `
       SELECT u.nama, u.email FROM users u
-      WHERE u.departemen_id = ? AND u.role IN ('Approval 1', 'Approval 2', 'Approval 3')
+      JOIN user_departments ud ON u.id = ud.user_id
+      WHERE ud.department_id = ? AND u.role = 'Approval 1'
     `;
     const approvers = await dbQuery(approversSql, [departemenId]);
-    console.log(`  Found ${approvers.length} approver(s) in department "${departemen}"`);
+    console.log(`  Found ${approvers.length} Approval 1 approver(s) in department "${departemen}"`);
 
     // Send email notifications
     const emailResult = await sendApproverEmails(approvers, {
@@ -482,7 +503,7 @@ app.post('/api/purchase-orders', async (req, res) => {
       totalNilai,
       submittedBy,
       submittedAt,
-      status: 'pending',
+      status: 'pending_1',
       emailNotification: {
         approversFound: approvers.length,
         ...emailResult,
@@ -499,30 +520,107 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
   const poId = parseInt(req.params.id);
   const { status, rejectionReason } = req.body;
 
-  if (!['approved', 'rejected'].includes(status)) {
-    return res.status(400).json({ message: 'Status harus "approved" atau "rejected"' });
-  }
-
   try {
-    if (status === 'rejected' && rejectionReason) {
-      await dbQuery('UPDATE purchase_orders SET status = ?, rejection_reason = ? WHERE id = ?', [status, rejectionReason, poId]);
-    } else {
-      await dbQuery('UPDATE purchase_orders SET status = ? WHERE id = ?', [status, poId]);
-      
-      if (status === 'approved') {
-        const poData = await dbQuery('SELECT total_nilai, department_id, is_off_budget FROM purchase_orders WHERE id = ?', [poId]);
-        if (poData.length > 0) {
-          const { total_nilai, department_id, is_off_budget } = poData[0];
-          if (is_off_budget) {
-            await dbQuery('UPDATE departments SET off_budget = off_budget + ? WHERE id = ?', [total_nilai, department_id]);
-          } else {
-            await dbQuery('UPDATE departments SET on_budget = on_budget + ? WHERE id = ?', [total_nilai, department_id]);
-          }
-        }
-      }
+    // Get current PO data
+    const poResult = await dbQuery(`
+      SELECT po.status, po.total_nilai, po.department_id, po.is_off_budget, po.nomor_po AS nomorPO, 
+             po.nama_kegiatan AS namaKegiatan, d.nama AS departmentName, u.nama AS submittedBy
+      FROM purchase_orders po
+      JOIN departments d ON po.department_id = d.id
+      JOIN users u ON po.submitted_by = u.id
+      WHERE po.id = ?
+    `, [poId]);
+
+    if (poResult.length === 0) {
+      return res.status(404).json({ message: 'Purchase Order tidak ditemukan!' });
     }
 
-    res.json({ message: `PO berhasil di-${status === 'approved' ? 'setujui' : 'tolak'}.`, poId, status });
+    const po = poResult[0];
+
+    if (status === 'rejected') {
+      if (!rejectionReason) {
+        return res.status(400).json({ message: 'Alasan penolakan (rejectionReason) wajib diisi!' });
+      }
+      await dbQuery('UPDATE purchase_orders SET status = ?, rejection_reason = ? WHERE id = ?', ['rejected', rejectionReason, poId]);
+      return res.json({ message: 'PO berhasil ditolak.', poId, status: 'rejected' });
+    }
+
+    if (status === 'approved') {
+      let nextStatus = 'approved';
+      let nextRole = null;
+
+      if (po.status === 'pending_1') {
+        // Check if Approval 2 exists
+        const count2 = await dbQuery(`
+          SELECT COUNT(*) as total FROM users u
+          JOIN user_departments ud ON u.id = ud.user_id
+          WHERE ud.department_id = ? AND u.role = 'Approval 2'
+        `, [po.department_id]);
+        
+        if (count2[0].total > 0) {
+          nextStatus = 'pending_2';
+          nextRole = 'Approval 2';
+        } else {
+          // Check if Approval 3 exists
+          const count3 = await dbQuery(`
+            SELECT COUNT(*) as total FROM users u
+            JOIN user_departments ud ON u.id = ud.user_id
+            WHERE ud.department_id = ? AND u.role = 'Approval 3'
+          `, [po.department_id]);
+          if (count3[0].total > 0) {
+            nextStatus = 'pending_3';
+            nextRole = 'Approval 3';
+          }
+        }
+      } else if (po.status === 'pending_2') {
+        // Check if Approval 3 exists
+        const count3 = await dbQuery(`
+          SELECT COUNT(*) as total FROM users u
+          JOIN user_departments ud ON u.id = ud.user_id
+          WHERE ud.department_id = ? AND u.role = 'Approval 3'
+        `, [po.department_id]);
+        if (count3[0].total > 0) {
+          nextStatus = 'pending_3';
+          nextRole = 'Approval 3';
+        }
+      }
+
+      // Update PO status
+      await dbQuery('UPDATE purchase_orders SET status = ? WHERE id = ?', [nextStatus, poId]);
+
+      let emailResult = { sent: 0, failed: 0 };
+      if (nextRole) {
+        // Find next approvers and notify
+        const approversSql = `
+          SELECT u.nama, u.email FROM users u
+          JOIN user_departments ud ON u.id = ud.user_id
+          WHERE ud.department_id = ? AND u.role = ?
+        `;
+        const nextApprovers = await dbQuery(approversSql, [po.department_id, nextRole]);
+        emailResult = await sendApproverEmails(nextApprovers, {
+          nomorPO: po.nomorPO,
+          namaKegiatan: po.namaKegiatan,
+          departemen: po.departmentName,
+          submittedBy: po.submittedBy,
+        });
+      } else {
+        // It's fully approved, update budget
+        if (po.is_off_budget) {
+          await dbQuery('UPDATE departments SET off_budget = off_budget + ? WHERE id = ?', [po.total_nilai, po.department_id]);
+        } else {
+          await dbQuery('UPDATE departments SET on_budget = on_budget + ? WHERE id = ?', [po.total_nilai, po.department_id]);
+        }
+      }
+
+      return res.json({ 
+        message: nextStatus === 'approved' ? 'PO berhasil disetujui sepenuhnya.' : `PO berhasil disetujui dan dilanjutkan ke ${nextRole}.`, 
+        poId, 
+        status: nextStatus,
+        emailNotification: emailResult
+      });
+    }
+
+    return res.status(400).json({ message: 'Aksi status tidak valid!' });
   } catch (error) {
     console.error('Error updating PO status:', error);
     res.status(500).json({ message: 'Gagal mengubah status PO', error: error.message });

@@ -50,7 +50,7 @@ interface AppContextValue {
   handlePOSubmit: (e: React.FormEvent) => void;
   submittedPOs: PurchaseOrder[];
   handleApprovePO: (poId: number) => void;
-  handleRejectPO: (poId: number) => void;
+  handleRejectPO: (poId: number, reason?: string) => void;
 
   // LPJ
   lpjFiles: LPJFile[];
@@ -214,7 +214,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (matchedUser) {
         setCurrentUser(matchedUser);
         setIsLoggedIn(true);
-        setSelectedDepartment(matchedUser.departemen);
+        const userDepts = matchedUser.departemen ? matchedUser.departemen.split(',').map(d => d.trim()).filter(Boolean) : [];
+        setSelectedDepartment(userDepts[0] || 'Marketing');
         setLoginForm({ email: '', password: '' });
       } else {
         alert(
@@ -368,29 +369,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ status: 'approved' }),
         });
+        const result = await response.json();
         if (!response.ok) {
-          const result = await response.json();
           alert(result.message || 'Gagal menyetujui PO');
           return;
         }
         setSubmittedPOs((prev) =>
-          prev.map((po) => (po.id === poId ? { ...po, status: 'approved' } : po))
+          prev.map((po) => (po.id === poId ? { ...po, status: result.status } : po))
         );
         
-        const approvedPO = submittedPOs.find((p) => p.id === poId);
-        if (approvedPO) {
-          setDepartmentsData((prevDepts) => {
-            const dept = prevDepts[approvedPO.departemen];
-            if (!dept) return prevDepts;
-            if (approvedPO.isOffBudget) {
-              return { ...prevDepts, [approvedPO.departemen]: { ...dept, offBudget: dept.offBudget + approvedPO.totalNilai } };
-            } else {
-              return { ...prevDepts, [approvedPO.departemen]: { ...dept, onBudget: dept.onBudget + approvedPO.totalNilai } };
-            }
-          });
+        if (result.status === 'approved') {
+          const approvedPO = submittedPOs.find((p) => p.id === poId);
+          if (approvedPO) {
+            setDepartmentsData((prevDepts) => {
+              const dept = prevDepts[approvedPO.departemen];
+              if (!dept) return prevDepts;
+              if (approvedPO.isOffBudget) {
+                return { ...prevDepts, [approvedPO.departemen]: { ...dept, offBudget: dept.offBudget + approvedPO.totalNilai } };
+              } else {
+                return { ...prevDepts, [approvedPO.departemen]: { ...dept, onBudget: dept.onBudget + approvedPO.totalNilai } };
+              }
+            });
+          }
         }
         
-        alert('PO berhasil disetujui!');
+        alert(result.message || 'PO berhasil disetujui!');
       } catch (err) {
         console.error('Error approving PO:', err);
         alert('Terjadi kesalahan koneksi ke backend database.');
@@ -398,8 +401,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [submittedPOs]);
 
-  const handleRejectPO = useCallback(async (poId: number) => {
-    const reason = prompt('Masukkan alasan penolakan:');
+  const handleRejectPO = useCallback(async (poId: number, explicitReason?: string) => {
+    const reason = explicitReason !== undefined ? explicitReason : prompt('Masukkan alasan penolakan:');
     if (reason) {
       try {
         const response = await fetch(`${API_BASE_URL}/purchase-orders/${poId}/status`, {

@@ -16,6 +16,7 @@
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "mysql": "^2.18.1",
+    "node-mailjet": "^6.0.11",
     "nodemailer": "^9.0.1"
   }
 }

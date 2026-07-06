@@ -41,7 +41,7 @@ export function UserSection() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState('Requester');
-  const [departemen, setDepartemen] = useState('Marketing');
+  const [selectedDepts, setSelectedDepts] = useState<string[]>([]);
   const [phone, setPhone] = useState('');
 
   const openAddModal = () => {
@@ -50,7 +50,7 @@ export function UserSection() {
     setEmail('');
     setPassword('');
     setRole('Requester');
-    setDepartemen('Marketing');
+    setSelectedDepts(['Marketing']);
     setPhone('');
     setShowModal(true);
   };
@@ -61,7 +61,8 @@ export function UserSection() {
     setEmail(user.email);
     setPassword(user.password);
     setRole(user.role);
-    setDepartemen(user.departemen);
+    const userDepts = user.departemen ? user.departemen.split(',').map((d) => d.trim()).filter(Boolean) : [];
+    setSelectedDepts(userDepts);
     setPhone(user.phone);
     setShowModal(true);
   };
@@ -69,10 +70,12 @@ export function UserSection() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!nama || !email || !password || !departemen || !phone) {
-      alert('Mohon isi semua field!');
+    if (!nama || !email || !password || selectedDepts.length === 0 || !phone) {
+      alert('Mohon isi semua field dan pilih minimal satu departemen!');
       return;
     }
+
+    const departemenStr = selectedDepts.join(', ');
 
     if (editingUser) {
       updateUser(editingUser.id, {
@@ -80,7 +83,7 @@ export function UserSection() {
         email,
         password,
         role: editingUser.role, // role tidak berubah dari sini
-        departemen,
+        departemen: departemenStr,
         phone,
       });
     } else {
@@ -89,7 +92,7 @@ export function UserSection() {
         email,
         password,
         role: 'Requester', // role default saat tambah user baru
-        departemen,
+        departemen: departemenStr,
         phone,
       });
     }
@@ -437,24 +440,60 @@ export function UserSection() {
                   />
                 </div>
 
-                {/* Departemen - full width */}
+                {/* Departemen - Checkboxes */}
                 <div>
-                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '6px' }}>
+                  <label style={{ display: 'block', fontSize: '13px', fontWeight: '600', color: '#334155', marginBottom: '8px' }}>
                     Departemen <span style={{ color: '#dc2626' }}>*</span>
                   </label>
-                  <select
-                    value={departemen}
-                    onChange={(e) => setDepartemen(e.target.value)}
-                    style={{ ...inputStyle, cursor: 'pointer' }}
-                    onFocus={focusBorder}
-                    onBlur={blurBorder}
-                  >
-                    {Object.keys(departmentsData).map((d) => (
-                      <option key={d} value={d}>
-                        {d}
-                      </option>
-                    ))}
-                  </select>
+                  <div style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
+                    gap: '10px',
+                    background: '#f8fafc',
+                    padding: '12px',
+                    borderRadius: '8px',
+                    border: '1px solid #cbd5e1',
+                  }}>
+                    {Object.keys(departmentsData).map((d) => {
+                      const isChecked = selectedDepts.includes(d);
+                      return (
+                        <label
+                          key={d}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: '8px',
+                            fontSize: '13px',
+                            fontWeight: '500',
+                            color: isChecked ? '#0f172a' : '#475569',
+                            cursor: 'pointer',
+                            padding: '6px 8px',
+                            background: isChecked ? '#eff6ff' : 'transparent',
+                            border: `1px solid ${isChecked ? '#bfdbfe' : 'transparent'}`,
+                            borderRadius: '6px',
+                            transition: 'all 0.15s ease',
+                          }}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={(e) => {
+                              if (e.target.checked) {
+                                setSelectedDepts((prev) => [...prev, d]);
+                              } else {
+                                setSelectedDepts((prev) => prev.filter((item) => item !== d));
+                              }
+                            }}
+                            style={{
+                              cursor: 'pointer',
+                              accentColor: '#2563eb',
+                            }}
+                          />
+                          {d}
+                        </label>
+                      );
+                    })}
+                  </div>
                 </div>
 
                 {/* Info: role diatur di Role Setting */}

@@ -49,7 +49,7 @@ export interface PurchaseOrder {
   totalNilai: number;
   submittedBy: string;
   submittedAt: string;
-  status: 'pending' | 'approved' | 'rejected';
+  status: string;
   rejectionReason?: string;
 }
 

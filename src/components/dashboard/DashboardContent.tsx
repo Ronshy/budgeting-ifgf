@@ -32,12 +32,16 @@ export function DashboardContent() {
   const userRole = currentUser?.role ?? '';
   const isAdminRole = ADMIN_ROLES.includes(userRole);
 
+  // Parse user departments list and choose the first one as active dashboard department
+  const userDepts = currentUser?.departemen ? currentUser.departemen.split(',').map(d => d.trim()).filter(Boolean) : [];
+  const userFirstDept = userDepts[0] ?? selectedDepartment;
+
   // Untuk user biasa, selalu tampilkan departemen mereka sendiri
   const activeDepartment = isAdminRole
     ? selectedDepartment
-    : (currentUser?.departemen ?? selectedDepartment);
+    : userFirstDept;
 
-  const currentBudget = departmentsData[activeDepartment] ?? departmentsData[selectedDepartment];
+  const currentBudget = departmentsData[activeDepartment] ?? departmentsData[selectedDepartment] ?? Object.values(departmentsData)[0];
   const totalAll = Object.values(departmentsData).reduce((s, d) => s + d.total, 0);
   const onBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.onBudget, 0);
   const offBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.offBudget, 0);

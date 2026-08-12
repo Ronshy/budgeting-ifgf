@@ -32,11 +32,21 @@ CREATE TABLE IF NOT EXISTS users (
     email VARCHAR(100) NOT NULL UNIQUE,
     password VARCHAR(255) NOT NULL, -- Disarankan menggunakan hashing bcrypt/argon2 pada tingkat aplikasi
     role VARCHAR(50) NOT NULL,     -- Administrator, Budget Manager, Requester, Approver
-    departemen_id INT NOT NULL,
     phone VARCHAR(20) NOT NULL,
     join_date DATE NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (departemen_id) REFERENCES departments(id) ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 2.5 TABLE: user_departments
+-- Pemetaan relasi user dengan departemen (banyak ke banyak).
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS user_departments (
+    user_id INT NOT NULL,
+    department_id INT NOT NULL,
+    PRIMARY KEY (user_id, department_id),
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- ─────────────────────────────────────────────────────────────────────────────
@@ -128,51 +138,62 @@ CREATE TABLE IF NOT EXISTS transactions (
 
 -- 1. Seed Departments
 INSERT INTO departments (id, nama, total_budget, on_budget, off_budget) VALUES
-(1, 'Marketing', 500000000.00, 320000000.00, 180000000.00),
-(2, 'IT', 750000000.00, 680000000.00, 70000000.00),
-(3, 'HR', 300000000.00, 245000000.00, 55000000.00),
-(4, 'Finance', 400000000.00, 380000000.00, 20000000.00),
-(5, 'Operations', 850000000.00, 720000000.00, 130000000.00);
+(1, 'Departemen 1', 500000000.00, 320000000.00, 180000000.00),
+(2, 'Departemen 2', 750000000.00, 680000000.00, 70000000.00),
+(3, 'Departemen 3', 300000000.00, 245000000.00, 55000000.00),
+(4, 'Departemen 4', 400000000.00, 380000000.00, 20000000.00),
+(5, 'Departemen 5', 850000000.00, 720000000.00, 130000000.00),
+(6, 'Sekretariat', 250000000.00, 180000000.00, 70000000.00),
+(7, 'Ipraise', 350000000.00, 280000000.00, 70000000.00)
+ON DUPLICATE KEY UPDATE nama=VALUES(nama), total_budget=VALUES(total_budget), on_budget=VALUES(on_budget), off_budget=VALUES(off_budget);
 
 -- 2. Seed Users
-INSERT INTO users (id, nama, email, password, role, departemen_id, phone, join_date) VALUES
+INSERT INTO users (id, nama, email, password, role, department_id, phone, join_date) VALUES
 (1, 'Admin Budgeting', 'admin@company.com', 'admin123', 'Budget Manager', 1, '+62 812-3456-7890', '2024-01-15'),
 (2, 'Michael IT Specialist', 'michael@company.com', 'password123', 'Admin', 2, '+62 899-8888-7777', '2025-03-10'),
 (3, 'Clara Finance', 'clara@company.com', 'clara456', 'Approval 1', 4, '+62 855-4433-2211', '2024-11-20');
 
 -- 3. Seed Budget Allocations
 INSERT INTO budget_allocations (department_id, name, amount, color) VALUES
--- Marketing
+-- Departemen 1
 (1, 'Digital Advertising', 150000000.00, '#8b5cf6'),
 (1, 'Event & Sponsorship', 120000000.00, '#6366f1'),
 (1, 'Content Production', 90000000.00, '#a78bfa'),
 (1, 'Brand Development', 80000000.00, '#c4b5fd'),
 (1, 'Market Research', 60000000.00, '#ddd6fe'),
--- IT
+-- Departemen 2
 (2, 'Software License', 250000000.00, '#3b82f6'),
 (2, 'Hardware & Equipment', 200000000.00, '#60a5fa'),
 (2, 'Cloud Services', 150000000.00, '#93c5fd'),
 (2, 'IT Maintenance', 100000000.00, '#bfdbfe'),
 (2, 'Cybersecurity', 50000000.00, '#dbeafe'),
--- HR
+-- Departemen 3
 (3, 'Makan Siang Karyawan', 90000000.00, '#10b981'),
 (3, 'Pelatihan & Training', 70000000.00, '#34d399'),
 (3, 'Pembelian ATK', 50000000.00, '#6ee7b7'),
 (3, 'Employee Benefits', 45000000.00, '#a7f3d0'),
 (3, 'Recruitment', 25000000.00, '#d1fae5'),
 (3, 'Team Building', 20000000.00, '#d1fae5'),
--- Finance
+-- Departemen 4
 (4, 'Audit & Compliance', 150000000.00, '#f59e0b'),
 (4, 'Accounting Software', 100000000.00, '#fbbf24'),
 (4, 'Tax Consultation', 80000000.00, '#fcd34d'),
 (4, 'Financial Reporting', 50000000.00, '#fde68a'),
 (4, 'Banking Fees', 20000000.00, '#fef3c7'),
--- Operations
+-- Departemen 5
 (5, 'Logistik & Pengiriman', 300000000.00, '#ec4899'),
 (5, 'Inventori & Gudang', 200000000.00, '#f472b6'),
 (5, 'Utilitas & Fasilitas', 150000000.00, '#f9a8d4'),
 (5, 'Maintenance & Perbaikan', 120000000.00, '#fbcfe8'),
-(5, 'Keamanan', 80000000.00, '#fce7f3');
+(5, 'Keamanan', 80000000.00, '#fce7f3'),
+-- Sekretariat
+(6, 'Administrasi & Surat', 100000000.00, '#14b8a6'),
+(6, 'Operasional Sekretariat', 80000000.00, '#2dd4bf'),
+(6, 'Pengadaan Dokumen', 70000000.00, '#99f6e4'),
+-- Ipraise
+(7, 'Peralatan Musik & Sound', 150000000.00, '#805ad5'),
+(7, 'Tim Worship & Fellowship', 100000000.00, '#b794f4'),
+(7, 'Lisensi & Hak Cipta Lagu', 100000000.00, '#e9d8fd');
 
 -- 4. Seed Transactions
 INSERT INTO transactions (name, amount, detail, type, date, department_id, category_name) VALUES
@@ -224,21 +245,8 @@ INSERT INTO roles (id, nama) VALUES
 (1, 'Super Admin'),
 (2, 'Admin'),
 (3, 'Budget Manager'),
-(4, 'Requester'),
-(5, 'Approval 1'),
-(6, 'Approval 2'),
-(7, 'Approval 3')
+(4, 'Approval'),
+(5, 'Requester')
 ON DUPLICATE KEY UPDATE nama=VALUES(nama);
 
--- Seed Demo Users from screenshot
-INSERT INTO users (nama, email, password, role, departemen_id, phone, join_date) VALUES
-('Adevita Nataliani Santoso', 'adevitanataliani@gmail.com', 'pass123', 'Requester', 1, '+62 812-1111-2222', '2026-06-16'),
-('Adi Nugroho Tjandrasaputra', 'arcguardian90@gmail.com', 'pass123', 'Requester', 1, '+62 812-2222-3333', '2026-06-16'),
-('Aditya Hindarta', 'adityahindarta@gmail.com', 'pass123', 'Requester', 1, '+62 812-3333-4444', '2026-06-16'),
-('Andre Saptomo', 'andre.saptomo@ifgfsemarang.org', 'pass123', 'Admin', 2, '+62 812-4444-5555', '2026-06-16'),
-('Andrew William', 'andrewwil94@gmail.com', 'pass123', 'Requester', 1, '+62 812-5555-6666', '2026-06-16'),
-('Aurelia Ivana Melody Ronsumbre', 'aureliaivanaa07@gmail.com', 'pass123', 'Requester', 1, '+62 812-6666-7777', '2026-06-16'),
-('Clarissa Delina Proboyuwono', 'delinaclarissa@gmail.com', 'pass123', 'Approval 1', 4, '+62 812-7777-8888', '2026-06-16'),
-('Gabriella Christie Kartadibrata', 'cyrgaby20@gmail.com', 'pass123', 'Budget Manager', 1, '+62 812-8888-9999', '2026-06-16'),
-('Hanny Agustina', 'hanny.iun@ifgfsemarang.org', 'pass123', 'Requester', 1, '+62 812-9999-0000', '2026-06-16')
-ON DUPLICATE KEY UPDATE nama=VALUES(nama);
+

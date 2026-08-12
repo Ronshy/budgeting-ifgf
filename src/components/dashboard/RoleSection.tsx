@@ -9,10 +9,8 @@ const PRESET_ROLES = [
   'Super Admin',
   'Admin',
   'Budget Manager',
+  'Approval',
   'Requester',
-  'Approval 1',
-  'Approval 2',
-  'Approval 3',
 ];
 
 export function RoleSection() {

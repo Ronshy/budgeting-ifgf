@@ -32,21 +32,20 @@ export function DashboardContent() {
   const userRole = currentUser?.role ?? '';
   const isAdminRole = ADMIN_ROLES.includes(userRole);
 
-  // Parse user departments list and choose the first one as active dashboard department
+  // Parse user departments list and choose active dashboard department
   const userDepts = currentUser?.departemen ? currentUser.departemen.split(',').map(d => d.trim()).filter(Boolean) : [];
-  const userFirstDept = userDepts[0] ?? selectedDepartment;
-
-  // Untuk user biasa, selalu tampilkan departemen mereka sendiri
+  
+  // Untuk user biasa yang punya 2+ departemen, perbolehkan beralih ke departemen lain di userDepts
   const activeDepartment = isAdminRole
     ? selectedDepartment
-    : userFirstDept;
+    : (userDepts.includes(selectedDepartment) ? selectedDepartment : (userDepts[0] ?? selectedDepartment));
 
   const currentBudget = departmentsData[activeDepartment] ?? departmentsData[selectedDepartment] ?? Object.values(departmentsData)[0];
   const totalAll = Object.values(departmentsData).reduce((s, d) => s + d.total, 0);
   const onBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.onBudget, 0);
   const offBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.offBudget, 0);
 
-  // Filter transaksi: admin lihat semua, user biasa hanya departemennya
+  // Filter transaksi: admin lihat semua, user biasa hanya departemen yang sedang aktif
   const visibleTransactions = isAdminRole
     ? transactions
     : transactions.filter((tx) => tx.category === activeDepartment || !tx.category);
@@ -67,6 +66,11 @@ export function DashboardContent() {
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: '#64748b', flexWrap: 'wrap' }}>
           <Building2 size={16} />
           <span style={{ fontWeight: '500' }}>Departemen {activeDepartment}</span>
+          {userDepts.length >= 2 && (
+            <span style={{ background: '#e0f2fe', color: '#0369a1', padding: '2px 8px', borderRadius: '12px', fontSize: '11px', fontWeight: '600' }}>
+              {userDepts.length} Departemen Ter-assign
+            </span>
+          )}
           <span style={{ color: '#cbd5e1' }}>•</span>
           <Clock size={16} />
           <span>{new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
@@ -164,38 +168,79 @@ export function DashboardContent() {
         </div>
       )}
 
-      {/* ── USER VIEW: Info bahwa budget dibatasi ── */}
+      {/* ── USER VIEW: Info bahwa budget dibatasi & Switcher untuk user dengan 2+ departemen ── */}
       {!isAdminRole && (
         <div style={{ marginBottom: '24px', animation: 'slideUp 0.4s ease-out 0.05s backwards' }}>
           <div style={{
             display: 'flex',
             alignItems: 'center',
-            gap: '12px',
-            padding: '14px 18px',
+            justifyContent: 'space-between',
+            gap: '16px',
+            padding: '16px 20px',
             background: '#f0f9ff',
             border: '1px solid #bae6fd',
             borderRadius: '12px',
+            flexWrap: 'wrap',
           }}>
-            <div style={{
-              width: '36px',
-              height: '36px',
-              borderRadius: '8px',
-              background: '#0ea5e9',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              flexShrink: 0,
-            }}>
-              <Lock size={18} color="#ffffff" />
-            </div>
-            <div>
-              <div style={{ fontSize: '13px', fontWeight: '600', color: '#0369a1', marginBottom: '2px' }}>
-                Akses Budget Terbatas
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px', flex: '1', minWidth: '260px' }}>
+              <div style={{
+                width: '38px',
+                height: '38px',
+                borderRadius: '10px',
+                background: '#0ea5e9',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                flexShrink: 0,
+              }}>
+                <Lock size={18} color="#ffffff" />
               </div>
-              <div style={{ fontSize: '12px', color: '#0284c7' }}>
-                Anda hanya dapat melihat data budget Departemen <strong>{activeDepartment}</strong>. Hubungi Admin untuk akses lebih luas.
+              <div>
+                <div style={{ fontSize: '13px', fontWeight: '600', color: '#0369a1', marginBottom: '2px' }}>
+                  {userDepts.length >= 2 ? `Akses Budget (${userDepts.length} Departemen Ter-assign)` : 'Akses Budget Terbatas'}
+                </div>
+                <div style={{ fontSize: '12px', color: '#0284c7' }}>
+                  {userDepts.length >= 2 ? (
+                    <>Menampilkan data budget <strong>{activeDepartment}</strong>. Klik tombol departemen di samping untuk melihat data departemen lain.</>
+                  ) : (
+                    <>Anda hanya dapat melihat data budget <strong>{activeDepartment}</strong>. Hubungi Admin untuk akses lebih luas.</>
+                  )}
+                </div>
               </div>
             </div>
+
+            {/* Quick Switcher Buttons for users with 2+ assigned departments */}
+            {userDepts.length >= 2 && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: '12px', fontWeight: '600', color: '#0369a1', display: 'flex', alignItems: 'center', gap: '4px' }}>
+                  <Building2 size={14} />
+                  Pilih:
+                </span>
+                {userDepts.map((d) => {
+                  const isActive = activeDepartment === d;
+                  return (
+                    <button
+                      key={d}
+                      onClick={() => setSelectedDepartment(d)}
+                      style={{
+                        padding: '6px 14px',
+                        borderRadius: '8px',
+                        fontSize: '12px',
+                        fontWeight: '600',
+                        border: isActive ? '1px solid #0284c7' : '1px solid #cbd5e1',
+                        background: isActive ? '#0ea5e9' : '#ffffff',
+                        color: isActive ? '#ffffff' : '#334155',
+                        cursor: 'pointer',
+                        boxShadow: isActive ? '0 2px 4px rgba(14, 165, 233, 0.3)' : '0 1px 2px rgba(0, 0, 0, 0.05)',
+                        transition: 'all 0.15s ease',
+                      }}
+                    >
+                      {d}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -226,8 +271,8 @@ export function DashboardContent() {
         ))}
       </div>
 
-      {/* Button: Pilih Departemen Lain — hanya untuk admin */}
-      {isAdminRole && (
+      {/* Button: Pilih Departemen (untuk Admin atau User dengan 2+ Departemen) */}
+      {(isAdminRole || userDepts.length >= 2) && (
         <div style={{ marginBottom: '32px', animation: 'slideUp 0.4s ease-out 0.15s backwards' }}>
           <button
             onClick={() => setShowDepartmentModal(!showDepartmentModal)}
@@ -236,32 +281,34 @@ export function DashboardContent() {
             onMouseLeave={(e) => { (e.currentTarget as HTMLButtonElement).style.background = '#ffffff'; (e.currentTarget as HTMLButtonElement).style.borderColor = '#cbd5e1'; }}
           >
             <Eye size={16} />
-            Pilih Departemen Lain
+            {isAdminRole ? 'Pilih Departemen Lain' : `Pilih Departemen Ter-assign (${userDepts.length} Departemen)`}
           </button>
         </div>
       )}
 
-      {/* Department Modal — hanya untuk admin */}
-      {isAdminRole && showDepartmentModal && (
+      {/* Department Modal */}
+      {(isAdminRole || userDepts.length >= 2) && showDepartmentModal && (
         <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '24px', marginBottom: '32px', animation: 'fadeIn 0.2s ease-out', boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)' }}>
           <h3 style={{ fontSize: '16px', fontWeight: '600', marginBottom: '16px', color: '#0f172a' }}>Pilih Departemen</h3>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px' }}>
-            {Object.entries(departmentsData).map(([name, budget]) => (
-              <div
-                key={name}
-                onClick={() => { setSelectedDepartment(name); setShowDepartmentModal(false); }}
-                style={{ background: selectedDepartment === name ? '#f0f5ff' : '#ffffff', border: selectedDepartment === name ? '1px solid #bfdbfe' : '1px solid #e2e8f0', borderRadius: '8px', padding: '16px', cursor: 'pointer', transition: 'all 0.2s ease' }}
-                onMouseEnter={(e) => { if (selectedDepartment !== name) (e.currentTarget as HTMLDivElement).style.background = '#f8fafc'; }}
-                onMouseLeave={(e) => { if (selectedDepartment !== name) (e.currentTarget as HTMLDivElement).style.background = '#ffffff'; }}
-              >
-                <div style={{ fontSize: '14px', fontWeight: '600', marginBottom: '6px', color: selectedDepartment === name ? '#2563eb' : '#0f172a' }}>{name}</div>
-                <div style={{ fontSize: '16px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>{formatRupiah(budget.total)}</div>
-                <div style={{ display: 'flex', gap: '8px', fontSize: '11px' }}>
-                  <span style={{ color: '#16a34a' }}>On: {getPercentage(budget.onBudget, budget.total)}%</span>
-                  <span style={{ color: '#dc2626' }}>Off: {getPercentage(budget.offBudget, budget.total)}%</span>
+            {Object.entries(departmentsData)
+              .filter(([name]) => isAdminRole || userDepts.includes(name))
+              .map(([name, budget]) => (
+                <div
+                  key={name}
+                  onClick={() => { setSelectedDepartment(name); setShowDepartmentModal(false); }}
+                  style={{ background: activeDepartment === name ? '#f0f5ff' : '#ffffff', border: activeDepartment === name ? '1px solid #bfdbfe' : '1px solid #e2e8f0', borderRadius: '8px', padding: '16px', cursor: 'pointer', transition: 'all 0.2s ease' }}
+                  onMouseEnter={(e) => { if (activeDepartment !== name) (e.currentTarget as HTMLDivElement).style.background = '#f8fafc'; }}
+                  onMouseLeave={(e) => { if (activeDepartment !== name) (e.currentTarget as HTMLDivElement).style.background = '#ffffff'; }}
+                >
+                  <div style={{ fontSize: '14px', fontWeight: '600', marginBottom: '6px', color: activeDepartment === name ? '#2563eb' : '#0f172a' }}>{name}</div>
+                  <div style={{ fontSize: '16px', fontWeight: '700', color: '#334155', marginBottom: '4px' }}>{formatRupiah(budget.total)}</div>
+                  <div style={{ display: 'flex', gap: '8px', fontSize: '11px' }}>
+                    <span style={{ color: '#16a34a' }}>On: {getPercentage(budget.onBudget, budget.total)}%</span>
+                    <span style={{ color: '#dc2626' }}>Off: {getPercentage(budget.offBudget, budget.total)}%</span>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
           </div>
         </div>
       )}

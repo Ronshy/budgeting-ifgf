@@ -39,21 +39,22 @@ const ROLE_MIGRATION_MAP = {
   'Devotion':      'Requester',
   'Discover':      'Requester',
   'Administrator': 'Admin',
-  'Approver':      'Approval 1',
-  'Approver 1':    'Approval 1',
-  'Approver 2':    'Approval 2',
-  'Approver 3':    'Approval 3',
+  'Approver':      'Approval',
+  'Approver 1':    'Approval',
+  'Approver 2':    'Approval',
+  'Approver 3':    'Approval',
+  'Approval 1':    'Approval',
+  'Approval 2':    'Approval',
+  'Approval 3':    'Approval',
 };
 
-// 7 role baru yang akan ada di tabel roles
+// 5 role baru yang akan ada di tabel roles
 const NEW_ROLES = [
   'Super Admin',
   'Admin',
   'Budget Manager',
+  'Approval',
   'Requester',
-  'Approval 1',
-  'Approval 2',
-  'Approval 3',
 ];
 
 async function migrate() {

@@ -68,8 +68,8 @@ async function run() {
 
     for (const u of usersList) {
       await query(`
-        INSERT INTO users (nama, email, password, role, departemen_id, phone, join_date)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO users (nama, email, password, role, phone, join_date)
+        VALUES (?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE nama=VALUES(nama)
       `, u);
     }

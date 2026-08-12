@@ -50,7 +50,7 @@ export function UserSection() {
     setEmail('');
     setPassword('');
     setRole('Requester');
-    setSelectedDepts(['Marketing']);
+    setSelectedDepts(['Departemen 1']);
     setPhone('');
     setShowModal(true);
   };
@@ -263,18 +263,18 @@ export function UserSection() {
                             u.role === 'Admin' ? '#1e3a8a' :
                               u.role === 'Budget Manager' ? '#14532d' :
                                 u.role === 'Requester' ? '#92400e' :
-                                  u.role === 'Approval 1' || u.role === 'Approval 2' || u.role === 'Approval 3' ? '#1e3a5f' : '#475569',
+                                  u.role === 'Approval' || u.role.startsWith('Approval') ? '#1e3a5f' : '#475569',
                         background:
                           u.role === 'Super Admin' ? '#ede9fe' :
                             u.role === 'Admin' ? '#dbeafe' :
                               u.role === 'Budget Manager' ? '#dcfce7' :
                                 u.role === 'Requester' ? '#fef3c7' :
-                                  u.role === 'Approval 1' || u.role === 'Approval 2' || u.role === 'Approval 3' ? '#e0f2fe' : '#f1f5f9',
+                                  u.role === 'Approval' || u.role.startsWith('Approval') ? '#e0f2fe' : '#f1f5f9',
                         border: `1px solid ${u.role === 'Super Admin' ? '#ddd6fe' :
                           u.role === 'Admin' ? '#bfdbfe' :
                             u.role === 'Budget Manager' ? '#bbf7d0' :
                               u.role === 'Requester' ? '#fde68a' :
-                                u.role === 'Approval 1' || u.role === 'Approval 2' || u.role === 'Approval 3' ? '#bae6fd' : '#e2e8f0'
+                                u.role === 'Approval' || u.role.startsWith('Approval') ? '#bae6fd' : '#e2e8f0'
                           }`,
                         padding: '2px 8px',
                         borderRadius: '4px',

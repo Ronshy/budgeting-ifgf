@@ -162,14 +162,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   // Dashboard
-  const [selectedDepartment, setSelectedDepartment] = useState('Marketing');
+  const [selectedDepartment, setSelectedDepartment] = useState('Departemen 1');
   const [showDepartmentModal, setShowDepartmentModal] = useState(false);
   const [departmentsData, setDepartmentsData] = useState<DepartmentsMap>(departments);
 
   // PO
   const [poForm, setPoForm] = useState<POFormState>({
     nama: '',
-    departemen: 'Marketing',
+    departemen: 'Departemen 1',
     budgetCategory: '',
     keterangan: '',
     items: [],
@@ -188,7 +188,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Real-time Dynamic Profile based on currentUser
   const userProfile: UserProfile = {
     nama: currentUser?.nama ?? 'Guest',
-    departemen: currentUser?.departemen ?? 'Marketing',
+    departemen: currentUser?.departemen ?? 'Departemen 1',
     email: currentUser?.email ?? '',
     phone: currentUser?.phone ?? '',
     role: currentUser?.role ?? 'Viewer',
@@ -215,7 +215,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         setCurrentUser(matchedUser);
         setIsLoggedIn(true);
         const userDepts = matchedUser.departemen ? matchedUser.departemen.split(',').map(d => d.trim()).filter(Boolean) : [];
-        setSelectedDepartment(userDepts[0] || 'Marketing');
+        setSelectedDepartment(userDepts[0] || 'Departemen 1');
         setLoginForm({ email: '', password: '' });
       } else {
         alert(
@@ -352,7 +352,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         alert(
           `PO berhasil dibuat!\n\nNomor PO: ${result.nomorPO}\nNama Kegiatan: ${poForm.nama}\nDepartemen: ${poForm.departemen}\nDiajukan oleh: ${userProfile.nama}\n\nTotal Nilai PO: ${formatRupiah(result.totalNilai)}\n\nPO Anda telah disimpan dan menunggu persetujuan.${emailMsg}`
         );
-        setPoForm({ nama: '', departemen: 'Marketing', budgetCategory: '', keterangan: '', items: [] });
+        setPoForm({ nama: '', departemen: 'Departemen 1', budgetCategory: '', keterangan: '', items: [] });
       } catch (err) {
         console.error('Error submitting PO:', err);
         alert('Terjadi kesalahan koneksi ke backend database.');
@@ -633,7 +633,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         let newPrimaryRole = 'Requester';
         
         if (assignedRoles.length > 0) {
-           const PRESET_HIERARCHY = ['Super Admin', 'Admin', 'Budget Manager', 'Approval 1', 'Approval 2', 'Approval 3', 'Requester'];
+           const PRESET_HIERARCHY = ['Super Admin', 'Admin', 'Budget Manager', 'Approval', 'Requester'];
            let highest = assignedRoles[0];
            let highestIdx = 999;
            for (const r of assignedRoles) {

@@ -43,6 +43,45 @@ function dbQuery(sql, params = []) {
   });
 }
 
+// ─── Database initialization (only creates missing tables) ────────────────
+async function initDepartments() {
+  try {
+    // Ensure user_departments table exists (no migration from old column)
+    await dbQuery(`
+      CREATE TABLE IF NOT EXISTS user_departments (
+        user_id INT NOT NULL,
+        department_id INT NOT NULL,
+        PRIMARY KEY (user_id, department_id),
+        FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE ON UPDATE CASCADE,
+        FOREIGN KEY (department_id) REFERENCES departments(id) ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+
+    // Seed departments if they don't exist
+    const depts = [
+      [1, 'Departemen 1', 500000000, 320000000, 180000000],
+      [2, 'Departemen 2', 750000000, 680000000, 70000000],
+      [3, 'Departemen 3', 300000000, 245000000, 55000000],
+      [4, 'Departemen 4', 400000000, 380000000, 20000000],
+      [5, 'Departemen 5', 850000000, 720000000, 130000000],
+      [6, 'Sekretariat', 250000000, 180000000, 70000000],
+      [7, 'Ipraise', 350000000, 280000000, 70000000]
+    ];
+    for (const [id, nama, total, onB, offB] of depts) {
+      await dbQuery(
+        `INSERT INTO departments (id, nama, total_budget, on_budget, off_budget)
+         VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE nama = VALUES(nama), total_budget = VALUES(total_budget), on_budget = VALUES(on_budget), off_budget = VALUES(off_budget)`,
+        [id, nama, total, onB, offB]
+      );
+    }
+
+    console.log('✓ Departments and user_departments synced in database.');
+  } catch (err) {
+    console.error('Error syncing database tables:', err.message);
+  }
+}
+
 // Check database connection on startup
 pool.getConnection((err, connection) => {
   if (err) {
@@ -50,6 +89,7 @@ pool.getConnection((err, connection) => {
   } else {
     console.log('Connected to MySQL database budgeting_db successfully.');
     connection.release();
+    initDepartments();
   }
 });
 
@@ -60,6 +100,24 @@ const MJ_FROM = {
   Email: process.env.MJ_FROM_EMAIL || 'noreply@yourdomain.com',
   Name: process.env.MJ_FROM_NAME || 'Budgeting IFGF',
 };
+
+/**
+ * Urutan penerima notifikasi email PO secara sequential (berlaku untuk semua departemen):
+ * pending_1 → Step 1, pending_2 → Step 2, pending_3 → Step 3, pending_4 → Step 4, lalu approved
+ */
+const APPROVAL_CHAIN = [
+  { step: 1, status: 'pending_1', email: 'drew.handsome@gmail.com',       nama: 'Drew Handsome' },
+  { step: 2, status: 'pending_2', email: 'saptomoandre@gmail.com',        nama: 'Andre Saptomo' },
+  { step: 3, status: 'pending_3', email: 'andre.saptomo@ifgfsemarang.org', nama: 'Andre Saptomo (IFGF)' },
+  { step: 4, status: 'pending_4', email: 'registration@ifgfsemarang.org', nama: 'Registration IFGF' },
+];
+
+/** Cari step chain berdasarkan status pending saat ini, kembalikan step berikutnya atau null jika sudah selesai */
+function getNextApprovalStep(currentStatus) {
+  const idx = APPROVAL_CHAIN.findIndex(s => s.status === currentStatus);
+  if (idx === -1) return null;
+  return APPROVAL_CHAIN[idx + 1] ?? null; // null berarti sudah di step terakhir, PO => approved
+}
 
 /**
  * Send approval notification email to a list of approvers.
@@ -117,7 +175,7 @@ async function sendApproverEmails(approvers, poData) {
   return { sent, failed };
 }
 
-// Helper to resolve department name to ID
+// Helper to resolve department name to ID (case‑sensitive, returns 1 if not found)
 async function getDepartmentId(deptName) {
   const results = await dbQuery('SELECT id FROM departments WHERE nama = ?', [deptName]);
   if (results.length > 0) {
@@ -156,7 +214,7 @@ app.put('/api/departments/:name/budget', async (req, res) => {
   }
 });
 
-// 1. GET: Fetch all users
+// 1. GET: Fetch all users with their department names (concatenated)
 app.get('/api/users', async (req, res) => {
   try {
     const sql = `
@@ -200,9 +258,10 @@ app.post('/api/users', async (req, res) => {
       const deptId = await getDepartmentId(name);
       deptIds.push(deptId);
     }
-    
+
     const joinDate = new Date().toISOString().split('T')[0];
 
+    // 1. Insert user (without any departemen_id column)
     const insertSql = `
       INSERT INTO users (nama, email, password, role, phone, join_date)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -210,9 +269,19 @@ app.post('/api/users', async (req, res) => {
     const result = await dbQuery(insertSql, [nama, email, password, role, phone, joinDate]);
     const insertId = result.insertId;
 
-    // Link user to departments
-    for (const deptId of deptIds) {
-      await dbQuery('INSERT INTO user_departments (user_id, department_id) VALUES (?, ?)', [insertId, deptId]);
+    // 2. Link user to departments in user_departments
+    const uniqueDeptIds = [...new Set(deptIds)];
+    for (const deptId of uniqueDeptIds) {
+      await dbQuery(
+        'INSERT INTO user_departments (user_id, department_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE user_id = user_id',
+        [insertId, deptId]
+      );
+    }
+
+    // 3. Link user to role in user_roles table if role exists
+    const roleResults = await dbQuery('SELECT id FROM roles WHERE nama = ?', [role]);
+    if (roleResults.length > 0) {
+      await dbQuery('INSERT INTO user_roles (user_id, role_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE user_id=user_id', [insertId, roleResults[0].id]);
     }
 
     // Return the newly created user object
@@ -248,6 +317,15 @@ app.put('/api/users/:id', async (req, res) => {
       return res.status(400).json({ message: 'Email sudah digunakan oleh user lain!' });
     }
 
+    // Resolve department IDs
+    const deptNames = departemen.split(',').map(d => d.trim()).filter(Boolean);
+    const deptIds = [];
+    for (const name of deptNames) {
+      const deptId = await getDepartmentId(name);
+      deptIds.push(deptId);
+    }
+
+    // 1. Update user details (no departemen_id column)
     const updateSql = `
       UPDATE users 
       SET nama = ?, email = ?, password = ?, role = ?, phone = ?
@@ -255,12 +333,14 @@ app.put('/api/users/:id', async (req, res) => {
     `;
     await dbQuery(updateSql, [nama, email, password, role, phone, userId]);
 
-    // Update department links: delete existing and insert new
+    // 2. Update department links: delete existing and insert new
     await dbQuery('DELETE FROM user_departments WHERE user_id = ?', [userId]);
-    const deptNames = departemen.split(',').map(d => d.trim()).filter(Boolean);
-    for (const name of deptNames) {
-      const deptId = await getDepartmentId(name);
-      await dbQuery('INSERT INTO user_departments (user_id, department_id) VALUES (?, ?)', [userId, deptId]);
+    const uniqueDeptIds = [...new Set(deptIds)];
+    for (const deptId of uniqueDeptIds) {
+      await dbQuery(
+        'INSERT INTO user_departments (user_id, department_id) VALUES (?, ?) ON DUPLICATE KEY UPDATE user_id = user_id',
+        [userId, deptId]
+      );
     }
 
     // Retrieve the updated user's joinDate
@@ -466,17 +546,10 @@ app.post('/api/purchase-orders', async (req, res) => {
 
     console.log(`✓ PO ${poNumber} created (ID: ${poId})`);
 
-    // Find approvers in the same department (matches Approval 1 initially)
-    const approversSql = `
-      SELECT u.nama, u.email FROM users u
-      JOIN user_departments ud ON u.id = ud.user_id
-      WHERE ud.department_id = ? AND u.role = 'Approval 1'
-    `;
-    const approvers = await dbQuery(approversSql, [departemenId]);
-    console.log(`  Found ${approvers.length} Approval 1 approver(s) in department "${departemen}"`);
-
-    // Send email notifications
-    const emailResult = await sendApproverEmails(approvers, {
+    // Kirim notifikasi ke penerima pertama dalam approval chain (Step 1)
+    const firstStep = APPROVAL_CHAIN[0];
+    console.log(`  Sending PO notification to Step 1: ${firstStep.email}`);
+    const emailResult = await sendApproverEmails([{ nama: firstStep.nama, email: firstStep.email }], {
       nomorPO: poNumber,
       namaKegiatan,
       departemen,
@@ -505,7 +578,7 @@ app.post('/api/purchase-orders', async (req, res) => {
       submittedAt,
       status: 'pending_1',
       emailNotification: {
-        approversFound: approvers.length,
+        approversFound: 1,
         ...emailResult,
       },
     });
@@ -546,78 +619,37 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
     }
 
     if (status === 'approved') {
-      let nextStatus = 'approved';
-      let nextRole = null;
+      // Cek apakah ada step berikutnya dalam approval chain
+      const nextStep = getNextApprovalStep(po.status);
 
-      if (po.status === 'pending_1') {
-        // Check if Approval 2 exists
-        const count2 = await dbQuery(`
-          SELECT COUNT(*) as total FROM users u
-          JOIN user_departments ud ON u.id = ud.user_id
-          WHERE ud.department_id = ? AND u.role = 'Approval 2'
-        `, [po.department_id]);
-        
-        if (count2[0].total > 0) {
-          nextStatus = 'pending_2';
-          nextRole = 'Approval 2';
-        } else {
-          // Check if Approval 3 exists
-          const count3 = await dbQuery(`
-            SELECT COUNT(*) as total FROM users u
-            JOIN user_departments ud ON u.id = ud.user_id
-            WHERE ud.department_id = ? AND u.role = 'Approval 3'
-          `, [po.department_id]);
-          if (count3[0].total > 0) {
-            nextStatus = 'pending_3';
-            nextRole = 'Approval 3';
-          }
-        }
-      } else if (po.status === 'pending_2') {
-        // Check if Approval 3 exists
-        const count3 = await dbQuery(`
-          SELECT COUNT(*) as total FROM users u
-          JOIN user_departments ud ON u.id = ud.user_id
-          WHERE ud.department_id = ? AND u.role = 'Approval 3'
-        `, [po.department_id]);
-        if (count3[0].total > 0) {
-          nextStatus = 'pending_3';
-          nextRole = 'Approval 3';
-        }
-      }
+      if (nextStep) {
+        // Masih ada approver berikutnya — update status ke pending berikutnya & kirim email
+        await dbQuery('UPDATE purchase_orders SET status = ? WHERE id = ?', [nextStep.status, poId]);
+        console.log(`  PO ${poId}: ${po.status} → ${nextStep.status}, notifying ${nextStep.email}`);
 
-      // Update PO status
-      await dbQuery('UPDATE purchase_orders SET status = ? WHERE id = ?', [nextStatus, poId]);
+        const emailResult = await sendApproverEmails(
+          [{ nama: nextStep.nama, email: nextStep.email }],
+          { nomorPO: po.nomorPO, namaKegiatan: po.namaKegiatan, departemen: po.departmentName, submittedBy: po.submittedBy }
+        );
 
-      let emailResult = { sent: 0, failed: 0 };
-      if (nextRole) {
-        // Find next approvers and notify
-        const approversSql = `
-          SELECT u.nama, u.email FROM users u
-          JOIN user_departments ud ON u.id = ud.user_id
-          WHERE ud.department_id = ? AND u.role = ?
-        `;
-        const nextApprovers = await dbQuery(approversSql, [po.department_id, nextRole]);
-        emailResult = await sendApproverEmails(nextApprovers, {
-          nomorPO: po.nomorPO,
-          namaKegiatan: po.namaKegiatan,
-          departemen: po.departmentName,
-          submittedBy: po.submittedBy,
+        return res.json({
+          message: `PO disetujui, dilanjutkan ke Step ${nextStep.step} (${nextStep.email}).`,
+          poId,
+          status: nextStep.status,
+          emailNotification: emailResult,
         });
       } else {
-        // It's fully approved, update budget
+        // Sudah di step terakhir — PO fully approved, update budget
+        await dbQuery('UPDATE purchase_orders SET status = ? WHERE id = ?', ['approved', poId]);
+
         if (po.is_off_budget) {
           await dbQuery('UPDATE departments SET off_budget = off_budget + ? WHERE id = ?', [po.total_nilai, po.department_id]);
         } else {
           await dbQuery('UPDATE departments SET on_budget = on_budget + ? WHERE id = ?', [po.total_nilai, po.department_id]);
         }
-      }
 
-      return res.json({ 
-        message: nextStatus === 'approved' ? 'PO berhasil disetujui sepenuhnya.' : `PO berhasil disetujui dan dilanjutkan ke ${nextRole}.`, 
-        poId, 
-        status: nextStatus,
-        emailNotification: emailResult
-      });
+        return res.json({ message: 'PO berhasil disetujui sepenuhnya (Approved).', poId, status: 'approved' });
+      }
     }
 
     return res.status(400).json({ message: 'Aksi status tidak valid!' });

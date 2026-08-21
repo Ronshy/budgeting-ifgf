@@ -6,7 +6,6 @@ import {
   XCircle, Eye, Lock, Edit2, X, Save
 } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { transactions } from '@/lib/data';
 import { formatRupiah, getPercentage } from '@/lib/utils';
 
 // Role yang memiliki akses penuh ke semua data budget
@@ -21,6 +20,7 @@ export function DashboardContent() {
     currentUser,
     departmentsData,
     updateDepartmentBudget,
+    submittedPOs,
   } = useApp();
 
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
@@ -28,13 +28,15 @@ export function DashboardContent() {
   const [editTotal, setEditTotal] = useState(0);
   const [editOnBudget, setEditOnBudget] = useState(0);
   const [editOffBudget, setEditOffBudget] = useState(0);
+  const [searchTx, setSearchTx] = useState('');
+  const [filterDateTx, setFilterDateTx] = useState('');
 
   const userRole = currentUser?.role ?? '';
   const isAdminRole = ADMIN_ROLES.includes(userRole);
 
   // Parse user departments list and choose active dashboard department
   const userDepts = currentUser?.departemen ? currentUser.departemen.split(',').map(d => d.trim()).filter(Boolean) : [];
-  
+
   // Untuk user biasa yang punya 2+ departemen, perbolehkan beralih ke departemen lain di userDepts
   const activeDepartment = isAdminRole
     ? selectedDepartment
@@ -45,10 +47,33 @@ export function DashboardContent() {
   const onBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.onBudget, 0);
   const offBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.offBudget, 0);
 
+  // Buat daftar transaksi dari PO yang sudah disetujui
+  const transactions = (submittedPOs || [])
+    .filter(po => po.status === 'approved')
+    .map(po => ({
+      id: po.id,
+      name: po.namaKegiatan,
+      amount: po.totalNilai,
+      detail: po.keterangan,
+      type: po.isOffBudget ? 'off' : 'on',
+      date: po.submittedAt ? po.submittedAt.split('T')[0] : '',
+      category: po.departemen,
+    }));
+
   // Filter transaksi: admin lihat semua, user biasa hanya departemen yang sedang aktif
-  const visibleTransactions = isAdminRole
+  let visibleTransactions = isAdminRole
     ? transactions
     : transactions.filter((tx) => tx.category === activeDepartment || !tx.category);
+
+  if (searchTx) {
+    visibleTransactions = visibleTransactions.filter(tx =>
+      tx.name.toLowerCase().includes(searchTx.toLowerCase()) ||
+      tx.detail.toLowerCase().includes(searchTx.toLowerCase())
+    );
+  }
+  if (filterDateTx) {
+    visibleTransactions = visibleTransactions.filter(tx => tx.date.startsWith(filterDateTx));
+  }
 
   return (
     <>
@@ -320,6 +345,22 @@ export function DashboardContent() {
           Riwayat Transaksi {!isAdminRole && <span style={{ fontSize: '13px', color: '#64748b', fontWeight: '400' }}>— Departemen {activeDepartment}</span>}
         </h2>
 
+        <div style={{ display: 'flex', gap: '12px', marginBottom: '16px', flexWrap: 'wrap' }}>
+          <input
+            type="text"
+            placeholder="Cari transaksi..."
+            value={searchTx}
+            onChange={(e) => setSearchTx(e.target.value)}
+            style={{ flex: '1', minWidth: '200px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
+          />
+          <input
+            type="date"
+            value={filterDateTx}
+            onChange={(e) => setFilterDateTx(e.target.value)}
+            style={{ width: '150px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
+          />
+        </div>
+
         {visibleTransactions.length === 0 ? (
           <div style={{ background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: '12px', padding: '40px', textAlign: 'center', color: '#94a3b8', fontSize: '14px' }}>
             Tidak ada transaksi untuk departemen {activeDepartment}
@@ -385,7 +426,7 @@ export function DashboardContent() {
                 <X size={20} />
               </button>
             </div>
-            
+
             <form onSubmit={(e) => {
               e.preventDefault();
               updateDepartmentBudget(editDept, editTotal, editOnBudget, editOffBudget);
@@ -433,7 +474,7 @@ export function DashboardContent() {
                   </div>
                 )}
               </div>
-              
+
               <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>
                 <button
                   type="button"

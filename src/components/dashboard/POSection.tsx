@@ -37,6 +37,8 @@ export function POSection() {
   const [selectedPO, setSelectedPO] = useState<PurchaseOrder | null>(null);
   const [showRejectForm, setShowRejectForm] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
+  const [searchPO, setSearchPO] = useState('');
+  const [filterDatePO, setFilterDatePO] = useState('');
 
   // Urutan penerima notifikasi email (harus sinkron dengan backend APPROVAL_CHAIN)
   const APPROVAL_CHAIN_EMAILS = [
@@ -85,17 +87,29 @@ export function POSection() {
 
   const getStepStatus = (stepNum: number, poStatus: string) => {
     if (poStatus === 'approved') return 'approved';
+    
+    let isRejected = false;
+    let rejectedStepNum = 0;
+    
+    if (poStatus === 'rejected') {
+      isRejected = true;
+      rejectedStepNum = 1; // Fallback untuk data lama
+    } else if (poStatus.startsWith('rejected_')) {
+      isRejected = true;
+      rejectedStepNum = parseInt(poStatus.split('_')[1], 10);
+    }
+
+    if (isRejected) {
+      if (stepNum < rejectedStepNum) return 'approved';
+      if (stepNum === rejectedStepNum) return 'rejected';
+      return 'waiting';
+    }
+
     const currentStepNum =
       poStatus === 'pending_1' ? 1 :
       poStatus === 'pending_2' ? 2 :
       poStatus === 'pending_3' ? 3 :
       poStatus === 'pending_4' ? 4 : 5;
-
-    if (poStatus === 'rejected') {
-      if (stepNum < currentStepNum) return 'approved';
-      if (stepNum === currentStepNum) return 'rejected';
-      return 'waiting';
-    }
 
     if (stepNum < currentStepNum) return 'approved';
     if (stepNum === currentStepNum) return 'in_progress';
@@ -119,7 +133,7 @@ export function POSection() {
           </h4>
           <span style={{ fontSize: '12px', fontWeight: '600', color: '#64748b' }}>
             {po.status === 'approved' ? '✓ 4 / 4 Disetujui Sepenuhnya' :
-             po.status === 'rejected' ? '✗ Ditolak' :
+             po.status.startsWith('rejected') ? '✗ Ditolak' :
              po.status === 'pending_1' ? 'Menunggu Step 1 (Drew)' :
              po.status === 'pending_2' ? 'Menunggu Step 2 (Andre)' :
              po.status === 'pending_3' ? 'Menunggu Step 3 (Andre IFGF)' :
@@ -277,7 +291,7 @@ export function POSection() {
   };
 
   const handleApproveAction = async (poId: number) => {
-    await handleApprovePO(poId);
+    await handleApprovePO(poId, currentUser?.nama);
     handleModalClose();
   };
 
@@ -288,7 +302,7 @@ export function POSection() {
       return;
     }
     try {
-      await handleRejectPO(poId, rejectionReason);
+      await handleRejectPO(poId, rejectionReason, currentUser?.nama);
       handleModalClose();
     } catch (err) {
       console.error(err);
@@ -602,18 +616,59 @@ export function POSection() {
 
           {/* Submitted POs List */}
           <div style={{ background: '#ffffff', border: '1px solid #e2e8f0', borderRadius: '16px', padding: '32px', boxShadow: '0 1px 3px 0 rgba(0, 0, 0, 0.05)' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
               <h3 style={{ fontSize: '16px', fontWeight: '600', color: '#0f172a' }}>Daftar Pengajuan PO Anda</h3>
-              <div style={{ fontSize: '12px', padding: '4px 10px', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '6px', color: '#475569', fontWeight: '600' }}>{submittedPOs.length} Pengajuan</div>
-            </div>
-            {submittedPOs.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '48px 16px', color: '#64748b' }}>
-                <FileText size={36} style={{ margin: '0 auto 12px', opacity: 0.4 }} />
-                <p style={{ fontSize: '14px' }}>Belum ada pengajuan PO</p>
+              <div style={{ fontSize: '12px', padding: '4px 10px', background: '#f1f5f9', border: '1px solid #e2e8f0', borderRadius: '6px', color: '#475569', fontWeight: '600' }}>
+                {(() => {
+                  let visible = submittedPOs;
+                  if (searchPO) {
+                    visible = visible.filter(po => po.namaKegiatan.toLowerCase().includes(searchPO.toLowerCase()) || po.nomorPO.toLowerCase().includes(searchPO.toLowerCase()));
+                  }
+                  if (filterDatePO) {
+                    visible = visible.filter(po => po.submittedAt && po.submittedAt.startsWith(filterDatePO));
+                  }
+                  return visible.length;
+                })()} Pengajuan
               </div>
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {submittedPOs.map((po) => (
+            </div>
+
+            <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
+              <input
+                type="text"
+                placeholder="Cari PO (Nama/Nomor)..."
+                value={searchPO}
+                onChange={(e) => setSearchPO(e.target.value)}
+                style={{ flex: '1', minWidth: '200px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
+              />
+              <input
+                type="date"
+                value={filterDatePO}
+                onChange={(e) => setFilterDatePO(e.target.value)}
+                style={{ width: '150px', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '13px', outline: 'none' }}
+              />
+            </div>
+
+            {(() => {
+              let visible = submittedPOs;
+              if (searchPO) {
+                visible = visible.filter(po => po.namaKegiatan.toLowerCase().includes(searchPO.toLowerCase()) || po.nomorPO.toLowerCase().includes(searchPO.toLowerCase()));
+              }
+              if (filterDatePO) {
+                visible = visible.filter(po => po.submittedAt && po.submittedAt.startsWith(filterDatePO));
+              }
+
+              if (visible.length === 0) {
+                return (
+                  <div style={{ textAlign: 'center', padding: '48px 16px', color: '#64748b' }}>
+                    <FileText size={36} style={{ margin: '0 auto 12px', opacity: 0.4 }} />
+                    <p style={{ fontSize: '14px' }}>Belum ada pengajuan PO</p>
+                  </div>
+                );
+              }
+
+              return (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {visible.map((po) => (
                   <div key={po.id}
                     onClick={() => setSelectedPO(po)}
                     style={{
@@ -670,7 +725,8 @@ export function POSection() {
                   </div>
                 ))}
               </div>
-            )}
+              );
+            })()}
           </div>
         </>
       ) : (

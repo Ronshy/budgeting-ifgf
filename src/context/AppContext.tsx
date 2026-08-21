@@ -49,8 +49,8 @@ interface AppContextValue {
   calculateTotalPO: () => number;
   handlePOSubmit: (e: React.FormEvent) => void;
   submittedPOs: PurchaseOrder[];
-  handleApprovePO: (poId: number) => void;
-  handleRejectPO: (poId: number, reason?: string) => void;
+  handleApprovePO: (poId: number, approverName?: string) => void;
+  handleRejectPO: (poId: number, reason?: string, approverName?: string) => void;
 
   // LPJ
   lpjFiles: LPJFile[];
@@ -361,13 +361,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [poForm, userProfile.nama, calculateTotalPO, departmentsData]
   );
 
-  const handleApprovePO = useCallback(async (poId: number) => {
+  const handleApprovePO = useCallback(async (poId: number, approverName?: string) => {
     if (confirm('Apakah Anda yakin ingin menyetujui PO ini?')) {
       try {
         const response = await fetch(`${API_BASE_URL}/purchase-orders/${poId}/status`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'approved' }),
+          body: JSON.stringify({ 
+            status: 'approved',
+            approverName: approverName || currentUser?.nama || 'Approver'
+          }),
         });
         const result = await response.json();
         if (!response.ok) {
@@ -399,16 +402,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
         alert('Terjadi kesalahan koneksi ke backend database.');
       }
     }
-  }, [submittedPOs]);
+  }, [submittedPOs, currentUser]);
 
-  const handleRejectPO = useCallback(async (poId: number, explicitReason?: string) => {
+  const handleRejectPO = useCallback(async (poId: number, explicitReason?: string, approverName?: string) => {
     const reason = explicitReason !== undefined ? explicitReason : prompt('Masukkan alasan penolakan:');
     if (reason) {
       try {
         const response = await fetch(`${API_BASE_URL}/purchase-orders/${poId}/status`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ status: 'rejected', rejectionReason: reason }),
+          body: JSON.stringify({ 
+            status: 'rejected', 
+            rejectionReason: reason,
+            approverName: approverName || currentUser?.nama || 'Approver'
+          }),
         });
         if (!response.ok) {
           const result = await response.json();
@@ -426,7 +433,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         alert('Terjadi kesalahan koneksi ke backend database.');
       }
     }
-  }, []);
+  }, [currentUser]);
 
   // ── LPJ Handlers ──────────────────────────────────────────────────────────
 

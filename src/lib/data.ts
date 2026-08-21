@@ -88,130 +88,15 @@ export const departments: DepartmentsMap = {
 
 // ─── Transaction Data ─────────────────────────────────────────────────────────
 
-export const transactions: Transaction[] = [
-  {
-    id: 1,
-    name: 'Kampanye Digital Q1',
-    amount: 125000000,
-    detail: 'Iklan Facebook, Instagram, dan Google Ads untuk produk baru',
-    type: 'on',
-    date: '2026-02-08',
-    category: 'Departemen 1',
-  },
-  {
-    id: 2,
-    name: 'Event Launching Produk',
-    amount: 85000000,
-    detail: 'Sewa venue, catering, dekorasi, dan entertainment',
-    type: 'off',
-    date: '2026-02-07',
-    category: 'Departemen 1',
-  },
-  {
-    id: 3,
-    name: 'Branding Material',
-    amount: 45000000,
-    detail: 'Cetak banner, brosur, merchandise, dan packaging',
-    type: 'on',
-    date: '2026-02-06',
-    category: 'Departemen 1',
-  },
-  {
-    id: 4,
-    name: 'Konsultan Branding',
-    amount: 95000000,
-    detail: 'Jasa konsultasi rebranding dan strategi positioning',
-    type: 'on',
-    date: '2026-02-05',
-    category: 'Departemen 1',
-  },
-  {
-    id: 5,
-    name: 'Sponsorship Event',
-    amount: 55000000,
-    detail: 'Sponsorship tech conference dan business expo',
-    type: 'off',
-    date: '2026-02-03',
-    category: 'Departemen 1',
-  },
-  {
-    id: 6,
-    name: 'Video Production',
-    amount: 70000000,
-    detail: 'Produksi video company profile dan video marketing',
-    type: 'on',
-    date: '2026-02-01',
-    category: 'Departemen 1',
-  },
-];
+export const transactions: Transaction[] = [];
 
 // ─── Initial LPJ Files ────────────────────────────────────────────────────────
 
-export const initialLPJFiles: LPJFile[] = [
-  {
-    id: 1,
-    name: 'LPJ_Departemen1_Kampanye_Q1_2026.pdf',
-    type: 'pdf',
-    size: '2.4 MB',
-    uploadDate: '2026-02-15',
-    uploader: 'Admin Departemen 1',
-    departemen: 'Departemen 1',
-  },
-  {
-    id: 2,
-    name: 'LPJ_Event_Launching_Produk.docx',
-    type: 'docx',
-    size: '1.8 MB',
-    uploadDate: '2026-02-10',
-    uploader: 'Admin Departemen 1',
-    departemen: 'Departemen 1',
-  },
-  {
-    id: 3,
-    name: 'LPJ_Departemen2_Infrastructure_Jan2026.pdf',
-    type: 'pdf',
-    size: '3.1 MB',
-    uploadDate: '2026-02-05',
-    uploader: 'Admin Departemen 2',
-    departemen: 'Departemen 2',
-  },
-];
+export const initialLPJFiles: LPJFile[] = [];
 
 // ─── Initial Purchase Orders ──────────────────────────────────────────────────
 
-export const initialPOs: PurchaseOrder[] = [
-  {
-    id: 1,
-    nomorPO: 'PO-2026-001',
-    namaKegiatan: 'Kampanye Digital Q1',
-    departemen: 'Departemen 1',
-    budgetCategory: 'Digital Advertising',
-    isOffBudget: false,
-    keterangan: 'Kampanye iklan digital untuk peluncuran produk baru di platform sosial media',
-    items: [
-      {
-        id: 1,
-        namaBarang: 'Google Ads Campaign',
-        jumlah: 1,
-        hargaSatuan: 50000000,
-        totalHarga: 50000000,
-        rekeningSupplier: 'BCA 1234567890',
-      },
-      {
-        id: 2,
-        namaBarang: 'Facebook & Instagram Ads',
-        jumlah: 1,
-        hargaSatuan: 35000000,
-        totalHarga: 35000000,
-        rekeningSupplier: 'BCA 1234567890',
-      },
-    ],
-    totalNilai: 85000000,
-    submittedBy: 'Admin Budgeting',
-    submittedAt: '2026-02-18T10:30:00',
-    status: 'pending',
-  },
-];
+export const initialPOs: PurchaseOrder[] = [];
 
 // ─── Demo Credentials ─────────────────────────────────────────────────────────
 

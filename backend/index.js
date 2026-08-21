@@ -175,6 +175,93 @@ async function sendApproverEmails(approvers, poData) {
   return { sent, failed };
 }
 
+/**
+ * Send status notification email to PO submitter (when PO is approved or rejected).
+ * @param {object} submitter - { nama: string, email: string }
+ * @param {object} poData - { nomorPO, namaKegiatan, departemen }
+ * @param {string} statusMessage - 'approved' or 'rejected'
+ * @param {string} rejectionReason - (optional) reason if rejected
+ * @param {string} rejectedBy - (optional) name of person who rejected
+ */
+async function sendSubmitterEmail(submitter, poData, statusMessage, rejectionReason = '', rejectedBy = '') {
+  if (!mailjetClient) {
+    console.warn('⚠ Skipping emails: Mailjet not configured.');
+    return { sent: 0, failed: 0 };
+  }
+
+  let subject = '';
+  let statusContent = '';
+  let backgroundColor = '';
+
+  if (statusMessage === 'approved') {
+    subject = 'PO Anda Telah Disetujui Sepenuhnya ✓';
+    statusContent = `
+      <div style="background: #f0fdf4; border-left: 4px solid #22c55e; padding: 16px; margin: 24px 0; border-radius: 4px;">
+        <p style="font-size: 15px; color: #15803d; margin: 0; font-weight: 600;">✓ Persetujuan Selesai</p>
+        <p style="font-size: 14px; color: #166534; margin: 8px 0 0; line-height: 1.5;">
+          PO Anda <strong>${poData.nomorPO}</strong> telah disetujui oleh semua pihak dan diterima. Terima kasih telah menggunakan sistem Budgeting IFGF.
+        </p>
+      </div>
+    `;
+    backgroundColor = '#0891b2';
+  } else if (statusMessage === 'rejected') {
+    subject = 'PO Anda Ditolak ✗';
+    statusContent = `
+      <div style="background: #fef2f2; border-left: 4px solid #ef4444; padding: 16px; margin: 24px 0; border-radius: 4px;">
+        <p style="font-size: 15px; color: #991b1b; margin: 0; font-weight: 600;">✗ Penolakan</p>
+        <p style="font-size: 14px; color: #7f1d1d; margin: 8px 0 0; line-height: 1.5;">
+          PO Anda <strong>${poData.nomorPO}</strong> telah ditolak oleh <strong>${rejectedBy}</strong>.
+        </p>
+        ${rejectionReason ? `<p style="font-size: 14px; color: #7f1d1d; margin: 8px 0 0; line-height: 1.5; padding-top: 8px; border-top: 1px solid #fecaca;">
+          <strong>Alasan Penolakan:</strong><br/>${rejectionReason}
+        </p>` : ''}
+      </div>
+    `;
+    backgroundColor = '#dc2626';
+  }
+
+  try {
+    await mailjetClient
+      .post('send', { version: 'v3.1' })
+      .request({
+        Messages: [
+          {
+            From: MJ_FROM,
+            To: [{ Email: submitter.email, Name: submitter.nama }],
+            Subject: subject,
+            HTMLPart: `
+              <div style="font-family: 'Segoe UI', Arial, sans-serif; max-width: 520px; margin: 0 auto; background: #ffffff; border-radius: 12px; overflow: hidden; border: 1px solid #e2e8f0;">
+                <div style="background: linear-gradient(135deg, ${backgroundColor}, ${backgroundColor}dd); padding: 28px 32px; text-align: center;">
+                  <h1 style="color: #ffffff; margin: 0; font-size: 20px; font-weight: 700;">Budgeting IFGF</h1>
+                </div>
+                <div style="padding: 32px;">
+                  <p style="font-size: 16px; color: #0f172a; margin: 0 0 8px;">Halo, <strong>${submitter.nama}</strong></p>
+                  ${statusContent}
+                  <div style="background: #f1f5f9; padding: 16px; border-radius: 8px; margin: 24px 0;">
+                    <p style="font-size: 12px; color: #475569; margin: 0 0 8px;"><strong>Detail PO:</strong></p>
+                    <p style="font-size: 13px; color: #475569; margin: 4px 0;"><strong>Nomor PO:</strong> ${poData.nomorPO}</p>
+                    <p style="font-size: 13px; color: #475569; margin: 4px 0;"><strong>Nama Kegiatan:</strong> ${poData.namaKegiatan}</p>
+                    <p style="font-size: 13px; color: #475569; margin: 4px 0;"><strong>Departemen:</strong> ${poData.departemen}</p>
+                  </div>
+                  <div style="text-align: center; margin: 24px 0;">
+                    <a href="${APP_URL}" style="display: inline-block; background: #2563eb; color: #ffffff; text-decoration: none; padding: 12px 32px; border-radius: 8px; font-size: 14px; font-weight: 600;">Buka Aplikasi</a>
+                  </div>
+                  <p style="font-size: 12px; color: #94a3b8; text-align: center; margin: 24px 0 0;">Email ini dikirim otomatis oleh sistem Budgeting IFGF.</p>
+                </div>
+              </div>
+            `,
+          },
+        ],
+      });
+    console.log(`  ✓ Submitter email sent to ${submitter.email}`);
+    return { sent: 1, failed: 0 };
+  } catch (err) {
+    const errorMsg = err.response ? JSON.stringify(err.response.body) : err.message;
+    console.error(`  ✗ Failed to send email to ${submitter.email}:`, errorMsg);
+    return { sent: 0, failed: 1 };
+  }
+}
+
 // Helper to resolve department name to ID (case‑sensitive, returns 1 if not found)
 async function getDepartmentId(deptName) {
   const results = await dbQuery('SELECT id FROM departments WHERE nama = ?', [deptName]);
@@ -591,13 +678,13 @@ app.post('/api/purchase-orders', async (req, res) => {
 // 12. PUT: Update PO status (approve / reject)
 app.put('/api/purchase-orders/:id/status', async (req, res) => {
   const poId = parseInt(req.params.id);
-  const { status, rejectionReason } = req.body;
+  const { status, rejectionReason, approverName } = req.body;
 
   try {
     // Get current PO data
     const poResult = await dbQuery(`
       SELECT po.status, po.total_nilai, po.department_id, po.is_off_budget, po.nomor_po AS nomorPO, 
-             po.nama_kegiatan AS namaKegiatan, d.nama AS departmentName, u.nama AS submittedBy
+             po.nama_kegiatan AS namaKegiatan, d.nama AS departmentName, u.nama AS submittedBy, u.email AS submitterEmail
       FROM purchase_orders po
       JOIN departments d ON po.department_id = d.id
       JOIN users u ON po.submitted_by = u.id
@@ -614,8 +701,32 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
       if (!rejectionReason) {
         return res.status(400).json({ message: 'Alasan penolakan (rejectionReason) wajib diisi!' });
       }
-      await dbQuery('UPDATE purchase_orders SET status = ?, rejection_reason = ? WHERE id = ?', ['rejected', rejectionReason, poId]);
-      return res.json({ message: 'PO berhasil ditolak.', poId, status: 'rejected' });
+
+      // Determine which step rejected it based on current PO status (e.g., pending_2 -> rejected_2)
+      let newStatus = 'rejected';
+      if (po.status && po.status.startsWith('pending_')) {
+        const stepNum = po.status.split('_')[1];
+        newStatus = `rejected_${stepNum}`;
+      }
+
+      await dbQuery('UPDATE purchase_orders SET status = ?, rejection_reason = ? WHERE id = ?', [newStatus, rejectionReason, poId]);
+      
+      // Send rejection email to submitter
+      const emailResult = await sendSubmitterEmail(
+        { nama: po.submittedBy, email: po.submitterEmail },
+        { nomorPO: po.nomorPO, namaKegiatan: po.namaKegiatan, departemen: po.departmentName },
+        'rejected',
+        rejectionReason,
+        approverName || 'Approver'
+      );
+      
+      console.log(`  PO ${poId} rejected at step ${newStatus}: Email notification sent to submitter`);
+      return res.json({ 
+        message: 'PO berhasil ditolak.', 
+        poId, 
+        status: newStatus,
+        emailNotification: emailResult
+      });
     }
 
     if (status === 'approved') {
@@ -639,16 +750,29 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
           emailNotification: emailResult,
         });
       } else {
-        // Sudah di step terakhir — PO fully approved, update budget
+        // Sudah di step terakhir — PO fully approved, update budget & send email to submitter
         await dbQuery('UPDATE purchase_orders SET status = ? WHERE id = ?', ['approved', poId]);
 
         if (po.is_off_budget) {
           await dbQuery('UPDATE departments SET off_budget = off_budget + ? WHERE id = ?', [po.total_nilai, po.department_id]);
         } else {
-          await dbQuery('UPDATE departments SET on_budget = on_budget + ? WHERE id = ?', [po.total_nilai, po.department_id]);
+          await dbQuery('UPDATE departments SET on_budget = on_budget + ?, total_budget = total_budget - ? WHERE id = ?', [po.total_nilai, po.total_nilai, po.department_id]);
         }
 
-        return res.json({ message: 'PO berhasil disetujui sepenuhnya (Approved).', poId, status: 'approved' });
+        // Send approval completion email to submitter
+        const emailResult = await sendSubmitterEmail(
+          { nama: po.submittedBy, email: po.submitterEmail },
+          { nomorPO: po.nomorPO, namaKegiatan: po.namaKegiatan, departemen: po.departmentName },
+          'approved'
+        );
+
+        console.log(`  PO ${poId} fully approved: Email notification sent to submitter`);
+        return res.json({ 
+          message: 'PO berhasil disetujui sepenuhnya (Approved).', 
+          poId, 
+          status: 'approved',
+          emailNotification: emailResult
+        });
       }
     }
 

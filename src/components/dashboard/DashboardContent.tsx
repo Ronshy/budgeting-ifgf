@@ -26,8 +26,6 @@ export function DashboardContent() {
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [editDept, setEditDept] = useState('');
   const [editTotal, setEditTotal] = useState(0);
-  const [editOnBudget, setEditOnBudget] = useState(0);
-  const [editOffBudget, setEditOffBudget] = useState(0);
   const [searchTx, setSearchTx] = useState('');
   const [filterDateTx, setFilterDateTx] = useState('');
 
@@ -42,10 +40,26 @@ export function DashboardContent() {
     ? selectedDepartment
     : (userDepts.includes(selectedDepartment) ? selectedDepartment : (userDepts[0] ?? selectedDepartment));
 
-  const currentBudget = departmentsData[activeDepartment] ?? departmentsData[selectedDepartment] ?? Object.values(departmentsData)[0];
-  const totalAll = Object.values(departmentsData).reduce((s, d) => s + d.total, 0);
-  const onBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.onBudget, 0);
-  const offBudgetAll = Object.values(departmentsData).reduce((s, d) => s + d.offBudget, 0);
+  const computeDeptBudget = (deptName: string) => {
+  const dept = departmentsData[deptName] ?? { total: 0 };
+  const approvedPOs = submittedPOs.filter(po => po.status === 'approved' && po.departemen === deptName);
+  const on = approvedPOs.filter(po => !po.isOffBudget).reduce((s, po) => s + po.totalNilai, 0);
+  const off = approvedPOs.filter(po => po.isOffBudget).reduce((s, po) => s + po.totalNilai, 0);
+  return { total: dept.total, onBudget: on, offBudget: off };
+};
+
+// Current department budget (on/off derived from PO history)
+const currentBudget = computeDeptBudget(activeDepartment);
+
+// Aggregate totals for the whole company
+const totalAll = Object.values(departmentsData).reduce((s, d) => s + d.total, 0);
+let onBudgetAll = 0;
+let offBudgetAll = 0;
+Object.entries(departmentsData).forEach(([name]) => {
+  const approved = submittedPOs.filter(po => po.status === 'approved' && po.departemen === name);
+  onBudgetAll += approved.filter(po => !po.isOffBudget).reduce((s, po) => s + po.totalNilai, 0);
+  offBudgetAll += approved.filter(po => po.isOffBudget).reduce((s, po) => s + po.totalNilai, 0);
+});
 
   // Buat daftar transaksi dari PO yang sudah disetujui
   const transactions = (submittedPOs || [])
@@ -147,7 +161,7 @@ export function DashboardContent() {
                     <div key={name} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingBottom: '8px', borderBottom: '1px solid #e2e8f0' }}>
                       <div>
                         <div style={{ fontSize: '13px', fontWeight: '600', color: '#0f172a' }}>{name}</div>
-                        <div style={{ fontSize: '11px', color: '#64748b' }}>{getPercentage(budget.total, totalAll)}% porsi</div>
+
                       </div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                         <span style={{ fontSize: '13px', fontWeight: '600', color: '#334155' }}>{formatRupiah(budget.total)}</span>
@@ -155,8 +169,6 @@ export function DashboardContent() {
                           onClick={() => {
                             setEditDept(name);
                             setEditTotal(budget.total);
-                            setEditOnBudget(budget.onBudget);
-                            setEditOffBudget(budget.offBudget);
                             setIsEditModalOpen(true);
                           }}
                           style={{
@@ -429,11 +441,11 @@ export function DashboardContent() {
 
             <form onSubmit={(e) => {
               e.preventDefault();
-              updateDepartmentBudget(editDept, editTotal, editOnBudget, editOffBudget);
+              updateDepartmentBudget(editDept, editTotal);
               setIsEditModalOpen(false);
               alert('Budget berhasil diperbarui!');
             }} style={{ padding: '24px' }}>
-              <div style={{ marginBottom: '16px' }}>
+              <div style={{ marginBottom: '8px' }}>
                 <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', color: '#334155', marginBottom: '8px' }}>Total Budget (Rp)</label>
                 <input
                   type="number"
@@ -445,34 +457,10 @@ export function DashboardContent() {
                   onBlur={(e) => e.target.style.borderColor = '#cbd5e1'}
                 />
               </div>
-              <div style={{ marginBottom: '16px' }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', color: '#334155', marginBottom: '8px' }}>Total On Budget (Rp)</label>
-                <input
-                  type="number"
-                  required
-                  value={editOnBudget}
-                  onChange={(e) => setEditOnBudget(Number(e.target.value))}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', outline: 'none', transition: 'all 0.2s' }}
-                  onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                  onBlur={(e) => e.target.style.borderColor = '#cbd5e1'}
-                />
-              </div>
               <div style={{ marginBottom: '24px' }}>
-                <label style={{ display: 'block', fontSize: '13px', fontWeight: '500', color: '#334155', marginBottom: '8px' }}>Total Off Budget (Rp)</label>
-                <input
-                  type="number"
-                  required
-                  value={editOffBudget}
-                  onChange={(e) => setEditOffBudget(Number(e.target.value))}
-                  style={{ width: '100%', padding: '10px 14px', borderRadius: '8px', border: '1px solid #cbd5e1', fontSize: '14px', outline: 'none', transition: 'all 0.2s' }}
-                  onFocus={(e) => e.target.style.borderColor = '#3b82f6'}
-                  onBlur={(e) => e.target.style.borderColor = '#cbd5e1'}
-                />
-                {(editOnBudget + editOffBudget !== editTotal) && (
-                  <div style={{ fontSize: '12px', color: '#ef4444', marginTop: '8px' }}>
-                    * Peringatan: Total On Budget + Off Budget tidak sama dengan Total Budget.
-                  </div>
-                )}
+                <p style={{ fontSize: '12px', color: '#94a3b8', margin: '8px 0 0' }}>
+                  * Nilai On Budget dan Off Budget dihitung otomatis dari PO yang telah disetujui.
+                </p>
               </div>
 
               <div style={{ display: 'flex', gap: '12px', justifyContent: 'flex-end' }}>

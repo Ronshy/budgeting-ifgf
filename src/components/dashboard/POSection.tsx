@@ -321,7 +321,7 @@ export function POSection() {
       bg = '#f0fdf4';
       border = '#bbf7d0';
       label = 'Disetujui';
-    } else if (status === 'rejected') {
+    } else if (status === 'rejected' || status.startsWith('rejected')) {
       color = '#dc2626';
       bg = '#fef2f2';
       border = '#fecaca';
@@ -909,7 +909,7 @@ export function POSection() {
               </div>
 
               {/* Rejection Alert Box */}
-              {selectedPO.status === 'rejected' && selectedPO.rejectionReason && (
+              {(selectedPO.status === 'rejected' || selectedPO.status.startsWith('rejected')) && selectedPO.rejectionReason && (
                 <div style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '16px', borderRadius: '8px', color: '#991b1b', marginBottom: '24px' }}>
                   <div style={{ fontSize: '12px', fontWeight: '700', textTransform: 'uppercase', marginBottom: '4px' }}>Alasan Penolakan:</div>
                   <div style={{ fontSize: '13px' }}>"{selectedPO.rejectionReason}"</div>

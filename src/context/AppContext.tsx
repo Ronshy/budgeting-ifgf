@@ -37,7 +37,7 @@ interface AppContextValue {
   showDepartmentModal: boolean;
   setShowDepartmentModal: (v: boolean) => void;
   departmentsData: DepartmentsMap;
-  updateDepartmentBudget: (deptName: string, total: number, onBudget: number, offBudget: number) => void;
+  updateDepartmentBudget: (deptName: string, total: number) => void;
 
   // PO
   poForm: POFormState;
@@ -388,9 +388,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
               const dept = prevDepts[approvedPO.departemen];
               if (!dept) return prevDepts;
               if (approvedPO.isOffBudget) {
+                // Off budget: tidak mengurangi total budget, hanya tambah offBudget
                 return { ...prevDepts, [approvedPO.departemen]: { ...dept, offBudget: dept.offBudget + approvedPO.totalNilai } };
               } else {
-                return { ...prevDepts, [approvedPO.departemen]: { ...dept, onBudget: dept.onBudget + approvedPO.totalNilai } };
+                // On budget: mengurangi total budget sekaligus menambah onBudget
+                return { ...prevDepts, [approvedPO.departemen]: { ...dept, total: dept.total - approvedPO.totalNilai, onBudget: dept.onBudget + approvedPO.totalNilai } };
               }
             });
           }
@@ -674,9 +676,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   // ─────────────────────────────────────────────────────────────────────────
 
-  const updateDepartmentBudget = useCallback(async (deptName: string, total: number, onBudget: number, offBudget: number) => {
+  const updateDepartmentBudget = useCallback(async (deptName: string, total: number) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/departments/${deptName}/budget`, {
+      const response = await fetch(`${API_BASE_URL}/departments/${encodeURIComponent(deptName)}/budget`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ total_budget: total }),
@@ -690,8 +692,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         [deptName]: {
           ...prev[deptName],
           total,
-          onBudget,
-          offBudget,
         },
       }));
     } catch (err) {

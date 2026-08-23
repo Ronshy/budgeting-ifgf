@@ -57,7 +57,7 @@ export function LoginPage() {
               letterSpacing: '-0.02em',
             }}
           >
-            Budget Pro
+            Budget IFGF
           </h1>
           <p style={{ fontSize: '14px', color: '#64748b' }}>
             Financial Management System
@@ -243,7 +243,7 @@ export function LoginPage() {
 
         {/* Footer */}
         <div style={{ textAlign: 'center', marginTop: '24px', fontSize: '12px', color: '#94a3b8' }}>
-          © 2026 Budget Pro. All rights reserved.
+          © 2026 Budget IFGF. All rights reserved.
         </div>
       </div>
     </div>

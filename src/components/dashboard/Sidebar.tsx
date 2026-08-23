@@ -82,18 +82,18 @@ export function Sidebar() {
         style={{
           width: '260px',
           flexShrink: 0,
+          height: '100vh',
           position: 'sticky',
-          top: '20px',
-          height: 'calc(100vh - 40px)',
+          top: 0,
           background: '#ffffff',
-          border: '1px solid #e2e8f0',
-          borderRadius: '16px',
+          borderRight: '1px solid #e2e8f0',
           padding: '24px 16px',
           animation: 'slideUp 0.4s ease-out',
           zIndex: 999,
           display: 'flex',
           flexDirection: 'column',
-          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.05)',
+          boxShadow: '2px 0 8px -2px rgba(0, 0, 0, 0.06)',
+          overflowY: 'auto',
         }}
       >
         {/* Logo */}
@@ -129,7 +129,7 @@ export function Sidebar() {
                 lineHeight: '1.2',
               }}
             >
-              Budget Pro
+              Budget IFGF
             </h2>
             <p style={{ fontSize: '11px', color: '#64748b' }}>
               Corporate Finance
@@ -149,54 +149,54 @@ export function Sidebar() {
             })
             .map((item) => {
               const Icon = item.icon;
-            const isActive = activeMenu === item.id;
-            return (
-              <div
-                key={item.id}
-                className="menu-item"
-                onClick={() => {
-                  setActiveMenu(item.id);
-                  setIsSidebarOpen(false);
-                }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '12px',
-                  padding: '12px 14px',
-                  marginBottom: '6px',
-                  borderRadius: '8px',
-                  cursor: 'pointer',
-                  background: isActive ? '#f0f5ff' : 'transparent',
-                  border: 'none',
-                  transition: 'all 0.2s ease',
-                }}
-                onMouseEnter={(e) => {
-                  if (!isActive) {
-                    (e.currentTarget as HTMLDivElement).style.background = '#f8fafc';
-                  }
-                }}
-                onMouseLeave={(e) => {
-                  if (!isActive) {
-                    (e.currentTarget as HTMLDivElement).style.background = 'transparent';
-                  }
-                }}
-              >
-                <Icon size={18} color={isActive ? '#2563eb' : '#64748b'} style={{ flexShrink: 0 }} />
-                <span
+              const isActive = activeMenu === item.id;
+              return (
+                <div
+                  key={item.id}
+                  className="menu-item"
+                  onClick={() => {
+                    setActiveMenu(item.id);
+                    setIsSidebarOpen(false);
+                  }}
                   style={{
-                    fontSize: '14px',
-                    fontWeight: isActive ? '600' : '500',
-                    color: isActive ? '#2563eb' : '#334155',
+                    display: 'flex',
+                    alignItems: 'center',
+                    gap: '12px',
+                    padding: '12px 14px',
+                    marginBottom: '6px',
+                    borderRadius: '8px',
+                    cursor: 'pointer',
+                    background: isActive ? '#f0f5ff' : 'transparent',
+                    border: 'none',
+                    transition: 'all 0.2s ease',
+                  }}
+                  onMouseEnter={(e) => {
+                    if (!isActive) {
+                      (e.currentTarget as HTMLDivElement).style.background = '#f8fafc';
+                    }
+                  }}
+                  onMouseLeave={(e) => {
+                    if (!isActive) {
+                      (e.currentTarget as HTMLDivElement).style.background = 'transparent';
+                    }
                   }}
                 >
-                  {item.label}
-                </span>
-                {isActive && (
-                  <ChevronRight size={16} color="#2563eb" style={{ marginLeft: 'auto' }} />
-                )}
-              </div>
-            );
-          })}
+                  <Icon size={18} color={isActive ? '#2563eb' : '#64748b'} style={{ flexShrink: 0 }} />
+                  <span
+                    style={{
+                      fontSize: '14px',
+                      fontWeight: isActive ? '600' : '500',
+                      color: isActive ? '#2563eb' : '#334155',
+                    }}
+                  >
+                    {item.label}
+                  </span>
+                  {isActive && (
+                    <ChevronRight size={16} color="#2563eb" style={{ marginLeft: 'auto' }} />
+                  )}
+                </div>
+              );
+            })}
         </nav>
 
         {/* User Info + Logout */}

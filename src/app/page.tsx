@@ -30,13 +30,11 @@ function AppContent() {
   };
 
   return (
-    <div style={{ maxWidth: '1400px', margin: '0 auto', padding: '20px' }}>
-      <div style={{ display: 'flex', gap: '40px', position: 'relative', alignItems: 'flex-start' }}>
-        <Sidebar />
-        <main style={{ flex: 1, minWidth: 0, paddingTop: '0' }}>
-          {sections[activeMenu] ?? <DashboardContent />}
-        </main>
-      </div>
+    <div style={{ display: 'flex', width: '100vw', height: '100vh', overflow: 'hidden', background: '#f8fafc' }}>
+      <Sidebar />
+      <main style={{ flex: 1, minWidth: 0, overflowY: 'auto', padding: '32px 36px' }}>
+        {sections[activeMenu] ?? <DashboardContent />}
+      </main>
     </div>
   );
 }

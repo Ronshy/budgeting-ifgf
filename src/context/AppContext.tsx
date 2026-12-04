@@ -38,6 +38,9 @@ interface AppContextValue {
   setShowDepartmentModal: (v: boolean) => void;
   departmentsData: DepartmentsMap;
   updateDepartmentBudget: (deptName: string, total: number) => void;
+  addDepartment: (nama: string, totalBudget: number) => Promise<boolean>;
+  updateDepartment: (id: number, oldName: string, nama: string, totalBudget: number) => Promise<boolean>;
+  deleteDepartment: (id: number, deptName: string) => Promise<boolean>;
 
   // PO
   poForm: POFormState;
@@ -51,6 +54,8 @@ interface AppContextValue {
   submittedPOs: PurchaseOrder[];
   handleApprovePO: (poId: number, approverName?: string) => void;
   handleRejectPO: (poId: number, reason?: string, approverName?: string) => void;
+  uploadTransferProof: (poId: number, file: File) => Promise<boolean>;
+  fetchTransferProof: (poId: number) => Promise<{ fileName: string; fileData: string } | null>;
 
   // LPJ
   lpjFiles: LPJFile[];
@@ -125,18 +130,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
       })
       .then((dbDepts) => {
         setDepartmentsData(prev => {
-          const newData = { ...prev };
+          const newData: DepartmentsMap = {};
           dbDepts.forEach((d: any) => {
-            if (newData[d.nama]) {
-              newData[d.nama] = {
-                ...newData[d.nama],
-                total: Number(d.total_budget),
-                onBudget: Number(d.on_budget),
-                offBudget: Number(d.off_budget)
-              };
-            }
+            newData[d.nama] = {
+              id: Number(d.id),
+              total: Number(d.total_budget),
+              onBudget: Number(d.on_budget),
+              offBudget: Number(d.off_budget),
+              allocation: prev[d.nama]?.allocation ?? [],
+            };
           });
-          return newData;
+          return Object.keys(newData).length > 0 ? newData : prev;
         });
       })
       .catch((err) => console.error('Error fetching departments:', err));
@@ -179,6 +183,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     jumlah: '',
     hargaSatuan: '',
     rekeningSupplier: '',
+    bankPemilik: '',
   });
   const [submittedPOs, setSubmittedPOs] = useState<PurchaseOrder[]>([]);
 
@@ -260,9 +265,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       !newItem.namaBarang ||
       !newItem.jumlah ||
       !newItem.hargaSatuan ||
-      !newItem.rekeningSupplier
+      !newItem.rekeningSupplier ||
+      !newItem.bankPemilik
     ) {
-      alert('Mohon lengkapi semua field item!');
+      alert('Mohon lengkapi semua field item (termasuk Nama Pemilik Rekening & Bank)!');
       return;
     }
     const jumlah = parseInt(newItem.jumlah);
@@ -279,10 +285,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
           hargaSatuan,
           totalHarga,
           rekeningSupplier: newItem.rekeningSupplier,
+          bankPemilik: newItem.bankPemilik,
         },
       ],
     }));
-    setNewItem({ namaBarang: '', jumlah: '', hargaSatuan: '', rekeningSupplier: '' });
+    setNewItem({ namaBarang: '', jumlah: '', hargaSatuan: '', rekeningSupplier: '', bankPemilik: '' });
   }, [newItem]);
 
   const deleteItemFromPO = useCallback((itemId: number) => {
@@ -377,24 +384,46 @@ export function AppProvider({ children }: { children: ReactNode }) {
           alert(result.message || 'Gagal menyetujui PO');
           return;
         }
-        setSubmittedPOs((prev) =>
-          prev.map((po) => (po.id === poId ? { ...po, status: result.status } : po))
-        );
+
+        // Re-fetch purchase orders to sync latest approval logs and timestamps
+        try {
+          const poRes = await fetch(`${API_BASE_URL}/purchase-orders`);
+          if (poRes.ok) {
+            const poData = await poRes.json();
+            setSubmittedPOs(poData);
+          } else {
+            setSubmittedPOs((prev) =>
+              prev.map((po) => (po.id === poId ? { ...po, status: result.status } : po))
+            );
+          }
+        } catch {
+          setSubmittedPOs((prev) =>
+            prev.map((po) => (po.id === poId ? { ...po, status: result.status } : po))
+          );
+        }
         
         if (result.status === 'approved') {
-          const approvedPO = submittedPOs.find((p) => p.id === poId);
-          if (approvedPO) {
-            setDepartmentsData((prevDepts) => {
-              const dept = prevDepts[approvedPO.departemen];
-              if (!dept) return prevDepts;
-              if (approvedPO.isOffBudget) {
-                // Off budget: tidak mengurangi total budget, hanya tambah offBudget
-                return { ...prevDepts, [approvedPO.departemen]: { ...dept, offBudget: dept.offBudget + approvedPO.totalNilai } };
-              } else {
-                // On budget: mengurangi total budget sekaligus menambah onBudget
-                return { ...prevDepts, [approvedPO.departemen]: { ...dept, total: dept.total - approvedPO.totalNilai, onBudget: dept.onBudget + approvedPO.totalNilai } };
-              }
-            });
+          // Re-fetch departments from database to ensure exact synchronized values
+          try {
+            const deptsRes = await fetch(`${API_BASE_URL}/departments`);
+            if (deptsRes.ok) {
+              const dbDepts = await deptsRes.json();
+              setDepartmentsData((prev) => {
+                const newData: DepartmentsMap = {};
+                dbDepts.forEach((d: any) => {
+                  newData[d.nama] = {
+                    id: Number(d.id),
+                    total: Number(d.total_budget),
+                    onBudget: Number(d.on_budget),
+                    offBudget: Number(d.off_budget),
+                    allocation: prev[d.nama]?.allocation ?? [],
+                  };
+                });
+                return Object.keys(newData).length > 0 ? newData : prev;
+              });
+            }
+          } catch (fetchErr) {
+            console.error('Error refreshing departments data:', fetchErr);
           }
         }
         
@@ -424,11 +453,28 @@ export function AppProvider({ children }: { children: ReactNode }) {
           alert(result.message || 'Gagal menolak PO');
           return;
         }
-        setSubmittedPOs((prev) =>
-          prev.map((po) =>
-            po.id === poId ? { ...po, status: 'rejected', rejectionReason: reason } : po
-          )
-        );
+
+        // Re-fetch purchase orders to sync latest approval logs and timestamps
+        try {
+          const poRes = await fetch(`${API_BASE_URL}/purchase-orders`);
+          if (poRes.ok) {
+            const poData = await poRes.json();
+            setSubmittedPOs(poData);
+          } else {
+            setSubmittedPOs((prev) =>
+              prev.map((po) =>
+                po.id === poId ? { ...po, status: 'rejected', rejectionReason: reason } : po
+              )
+            );
+          }
+        } catch {
+          setSubmittedPOs((prev) =>
+            prev.map((po) =>
+              po.id === poId ? { ...po, status: 'rejected', rejectionReason: reason } : po
+            )
+          );
+        }
+
         alert('PO berhasil ditolak!');
       } catch (err) {
         console.error('Error rejecting PO:', err);
@@ -436,6 +482,69 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
     }
   }, [currentUser]);
+
+  const uploadTransferProof = useCallback(
+    async (poId: number, file: File): Promise<boolean> => {
+      if (file.size > 10 * 1024 * 1024) {
+        alert('Ukuran file maksimal 10MB.');
+        return false;
+      }
+      try {
+        const fileData = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error('Gagal membaca file'));
+          reader.readAsDataURL(file);
+        });
+
+        const response = await fetch(`${API_BASE_URL}/purchase-orders/${poId}/transfer-proof`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fileName: file.name,
+            fileData,
+            uploadedByRole: currentUser?.role || userProfile.role,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          alert(result.message || 'Gagal mengupload bukti transfer.');
+          return false;
+        }
+        setSubmittedPOs((prev) =>
+          prev.map((po) =>
+            po.id === poId ? { ...po, transferProofName: result.transferProofName } : po
+          )
+        );
+        alert('Bukti transfer berhasil diupload!');
+        return true;
+      } catch (err) {
+        console.error('Error uploading transfer proof:', err);
+        alert('Terjadi kesalahan saat mengupload bukti transfer.');
+        return false;
+      }
+    },
+    [currentUser?.role, userProfile.role]
+  );
+
+  const fetchTransferProof = useCallback(
+    async (poId: number): Promise<{ fileName: string; fileData: string } | null> => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/purchase-orders/${poId}/transfer-proof`);
+        const result = await response.json();
+        if (!response.ok) {
+          alert(result.message || 'Bukti transfer tidak ditemukan.');
+          return null;
+        }
+        return result;
+      } catch (err) {
+        console.error('Error fetching transfer proof:', err);
+        alert('Gagal membuka file bukti transfer.');
+        return null;
+      }
+    },
+    []
+  );
 
   // ── LPJ Handlers ──────────────────────────────────────────────────────────
 
@@ -700,6 +809,119 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const addDepartment = useCallback(async (nama: string, totalBudget: number): Promise<boolean> => {
+    try {
+      const response = await fetch(`${API_BASE_URL}/departments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nama, total_budget: totalBudget }),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        alert(result.message || 'Gagal menambahkan departemen.');
+        return false;
+      }
+      setDepartmentsData((prev) => ({
+        ...prev,
+        [result.nama]: {
+          id: Number(result.id),
+          total: Number(result.total_budget),
+          onBudget: Number(result.on_budget ?? 0),
+          offBudget: Number(result.off_budget ?? 0),
+          allocation: [],
+        },
+      }));
+      return true;
+    } catch (err) {
+      console.error('Error adding department:', err);
+      alert('Terjadi kesalahan koneksi ke backend.');
+      return false;
+    }
+  }, []);
+
+  const updateDepartment = useCallback(
+    async (id: number, oldName: string, nama: string, totalBudget: number): Promise<boolean> => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/departments/${id}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nama, total_budget: totalBudget }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          alert(result.message || 'Gagal memperbarui departemen.');
+          return false;
+        }
+        setDepartmentsData((prev) => {
+          const next: DepartmentsMap = {};
+          Object.entries(prev).forEach(([key, val]) => {
+            if (key === oldName) {
+              next[result.nama] = {
+                ...val,
+                id: Number(result.id),
+                total: Number(result.total_budget),
+                onBudget: Number(result.on_budget ?? val.onBudget),
+                offBudget: Number(result.off_budget ?? val.offBudget),
+              };
+            } else {
+              next[key] = val;
+            }
+          });
+          return next;
+        });
+        if (selectedDepartment === oldName) {
+          setSelectedDepartment(result.nama);
+        }
+        if (poForm.departemen === oldName) {
+          setPoForm((prev) => ({ ...prev, departemen: result.nama }));
+        }
+        return true;
+      } catch (err) {
+        console.error('Error updating department:', err);
+        alert('Terjadi kesalahan koneksi ke backend.');
+        return false;
+      }
+    },
+    [selectedDepartment, poForm.departemen]
+  );
+
+  const deleteDepartment = useCallback(
+    async (id: number, deptName: string): Promise<boolean> => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/departments/${id}`, {
+          method: 'DELETE',
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          alert(result.message || 'Gagal menghapus departemen.');
+          return false;
+        }
+        let fallbackDept = 'Departemen 1';
+        setDepartmentsData((prev) => {
+          const next = { ...prev };
+          delete next[deptName];
+          const remainingKeys = Object.keys(next);
+          if (remainingKeys.length > 0) {
+            fallbackDept = remainingKeys[0];
+          }
+          return next;
+        });
+        if (selectedDepartment === deptName) {
+          setSelectedDepartment(fallbackDept);
+        }
+        if (poForm.departemen === deptName) {
+          setPoForm((prev) => ({ ...prev, departemen: fallbackDept }));
+        }
+        return true;
+      } catch (err) {
+        console.error('Error deleting department:', err);
+        alert('Terjadi kesalahan koneksi ke backend.');
+        return false;
+      }
+    },
+    [selectedDepartment, poForm.departemen]
+  );
+
   // ─────────────────────────────────────────────────────────────────────────
 
   return (
@@ -732,6 +954,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         submittedPOs,
         handleApprovePO,
         handleRejectPO,
+        uploadTransferProof,
+        fetchTransferProof,
         lpjFiles,
         handleLPJUpload,
         handleDeleteLPJ,
@@ -747,6 +971,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         toggleUserRole,
         departmentsData,
         updateDepartmentBudget,
+        addDepartment,
+        updateDepartment,
+        deleteDepartment,
       }}
     >
       {children}

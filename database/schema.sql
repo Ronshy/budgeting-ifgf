@@ -96,6 +96,22 @@ CREATE TABLE IF NOT EXISTS po_items (
     harga_satuan DECIMAL(15, 2) NOT NULL,
     total_harga DECIMAL(15, 2) NOT NULL,
     rekening_supplier VARCHAR(255) NOT NULL,
+    bank_pemilik VARCHAR(255) NOT NULL DEFAULT '',
+    FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ─────────────────────────────────────────────────────────────────────────────
+-- 5.5 TABLE: po_approval_logs
+-- Histori kapan setiap approver menyetujui atau menolak sebuah PO.
+-- ─────────────────────────────────────────────────────────────────────────────
+CREATE TABLE IF NOT EXISTS po_approval_logs (
+    id INT AUTO_INCREMENT PRIMARY KEY,
+    po_id INT NOT NULL,
+    step INT NOT NULL,               -- 1, 2, 3, or 4
+    approver_name VARCHAR(100) NOT NULL,
+    approver_email VARCHAR(100) NOT NULL,
+    action ENUM('approved', 'rejected') NOT NULL,
+    action_at DATETIME NOT NULL,
     FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -215,9 +231,9 @@ INSERT INTO purchase_orders (id, nomor_po, nama_kegiatan, department_id, budget_
 (1, 'PO-2026-001', 'Kampanye Digital Q1', 1, 1, FALSE, 'Kampanye iklan digital untuk peluncuran produk baru di platform sosial media', 85000000.00, 1, '2026-02-18 10:30:00', 'pending');
 
 -- 7. Seed PO Items
-INSERT INTO po_items (po_id, nama_barang, jumlah, harga_satuan, total_harga, rekening_supplier) VALUES
-(1, 'Google Ads Campaign', 1, 50000000.00, 50000000.00, 'BCA 1234567890'),
-(1, 'Facebook & Instagram Ads', 1, 35000000.00, 35000000.00, 'BCA 1234567890');
+INSERT INTO po_items (po_id, nama_barang, jumlah, harga_satuan, total_harga, rekening_supplier, bank_pemilik) VALUES
+(1, 'Google Ads Campaign', 1, 50000000.00, 50000000.00, 'BCA 1234567890', 'BCA - John Doe'),
+(1, 'Facebook & Instagram Ads', 1, 35000000.00, 35000000.00, 'BCA 1234567890', 'BCA - John Doe');
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 8. TABLE: roles

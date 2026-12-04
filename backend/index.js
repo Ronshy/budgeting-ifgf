@@ -17,7 +17,7 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '15mb' }));
 
 // Database configuration
 const dbConfig = {
@@ -57,7 +57,37 @@ async function initDepartments() {
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     `);
 
-    // Seed departments if they don't exist
+    // Ensure bank_pemilik column exists in po_items
+    const colCheck = await dbQuery("SHOW COLUMNS FROM po_items LIKE 'bank_pemilik'");
+    if (colCheck.length === 0) {
+      await dbQuery("ALTER TABLE po_items ADD COLUMN bank_pemilik VARCHAR(255) NOT NULL DEFAULT ''");
+      console.log('✓ Added bank_pemilik column to po_items table.');
+    }
+
+    // Ensure transfer_proof_name and transfer_proof_data columns exist in purchase_orders
+    const proofNameCol = await dbQuery("SHOW COLUMNS FROM purchase_orders LIKE 'transfer_proof_name'");
+    if (proofNameCol.length === 0) {
+      await dbQuery("ALTER TABLE purchase_orders ADD COLUMN transfer_proof_name VARCHAR(255) NULL");
+      await dbQuery("ALTER TABLE purchase_orders ADD COLUMN transfer_proof_data LONGTEXT NULL");
+      console.log('✓ Added transfer_proof columns to purchase_orders table.');
+    }
+
+    // Ensure po_approval_logs table exists
+    await dbQuery(`
+      CREATE TABLE IF NOT EXISTS po_approval_logs (
+        id INT AUTO_INCREMENT PRIMARY KEY,
+        po_id INT NOT NULL,
+        step INT NOT NULL,
+        approver_name VARCHAR(100) NOT NULL,
+        approver_email VARCHAR(100) NOT NULL,
+        action ENUM('approved','rejected') NOT NULL,
+        action_at DATETIME NOT NULL,
+        FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+    `);
+    console.log('✓ po_approval_logs table ready.');
+
+    // Seed departments if they don't exist (INSERT IGNORE to preserve any budget edits or deductions)
     const depts = [
       [1, 'Departemen 1', 500000000, 320000000, 180000000],
       [2, 'Departemen 2', 750000000, 680000000, 70000000],
@@ -69,9 +99,8 @@ async function initDepartments() {
     ];
     for (const [id, nama, total, onB, offB] of depts) {
       await dbQuery(
-        `INSERT INTO departments (id, nama, total_budget, on_budget, off_budget)
-         VALUES (?, ?, ?, ?, ?)
-         ON DUPLICATE KEY UPDATE nama = VALUES(nama), total_budget = VALUES(total_budget), on_budget = VALUES(on_budget), off_budget = VALUES(off_budget)`,
+        `INSERT IGNORE INTO departments (id, nama, total_budget, on_budget, off_budget)
+         VALUES (?, ?, ?, ?, ?)`,
         [id, nama, total, onB, offB]
       );
     }
@@ -277,11 +306,108 @@ async function getDepartmentId(deptName) {
 // 0. GET: Fetch all departments
 app.get('/api/departments', async (req, res) => {
   try {
-    const departments = await dbQuery('SELECT * FROM departments');
+    const departments = await dbQuery('SELECT * FROM departments ORDER BY id ASC');
     res.json(departments);
   } catch (error) {
     console.error('Error fetching departments:', error);
     res.status(500).json({ message: 'Gagal mengambil data departemen', error: error.message });
+  }
+});
+
+// 0.1 POST: Create a new department
+app.post('/api/departments', async (req, res) => {
+  const { nama, total_budget } = req.body;
+  const trimmedName = (nama || '').trim();
+  if (!trimmedName) {
+    return res.status(400).json({ message: 'Nama departemen wajib diisi!' });
+  }
+  const budgetValue = Number(total_budget ?? 0);
+  if (Number.isNaN(budgetValue) || budgetValue < 0) {
+    return res.status(400).json({ message: 'Total budget tidak valid!' });
+  }
+  try {
+    const existing = await dbQuery('SELECT id FROM departments WHERE LOWER(nama) = LOWER(?)', [trimmedName]);
+    if (existing.length > 0) {
+      return res.status(400).json({ message: `Departemen "${trimmedName}" sudah ada!` });
+    }
+    const result = await dbQuery(
+      'INSERT INTO departments (nama, total_budget, on_budget, off_budget) VALUES (?, ?, 0, 0)',
+      [trimmedName, budgetValue]
+    );
+    res.status(201).json({
+      id: result.insertId,
+      nama: trimmedName,
+      total_budget: budgetValue,
+      on_budget: 0,
+      off_budget: 0,
+    });
+  } catch (error) {
+    console.error('Error creating department:', error);
+    res.status(500).json({ message: 'Gagal menambahkan departemen', error: error.message });
+  }
+});
+
+// 0.2 PUT: Update department name and total budget by ID
+app.put('/api/departments/:id', async (req, res) => {
+  const deptId = req.params.id;
+  const { nama, total_budget } = req.body;
+  const trimmedName = (nama || '').trim();
+  if (!trimmedName) {
+    return res.status(400).json({ message: 'Nama departemen wajib diisi!' });
+  }
+  const budgetValue = Number(total_budget ?? 0);
+  if (Number.isNaN(budgetValue) || budgetValue < 0) {
+    return res.status(400).json({ message: 'Total budget tidak valid!' });
+  }
+  try {
+    const current = await dbQuery('SELECT * FROM departments WHERE id = ?', [deptId]);
+    if (current.length === 0) {
+      return res.status(404).json({ message: 'Departemen tidak ditemukan!' });
+    }
+    const duplicate = await dbQuery(
+      'SELECT id FROM departments WHERE LOWER(nama) = LOWER(?) AND id != ?',
+      [trimmedName, deptId]
+    );
+    if (duplicate.length > 0) {
+      return res.status(400).json({ message: `Departemen "${trimmedName}" sudah digunakan!` });
+    }
+    await dbQuery('UPDATE departments SET nama = ?, total_budget = ? WHERE id = ?', [
+      trimmedName,
+      budgetValue,
+      deptId,
+    ]);
+    res.json({
+      id: Number(deptId),
+      nama: trimmedName,
+      total_budget: budgetValue,
+      on_budget: Number(current[0].on_budget),
+      off_budget: Number(current[0].off_budget),
+    });
+  } catch (error) {
+    console.error('Error updating department:', error);
+    res.status(500).json({ message: 'Gagal memperbarui departemen', error: error.message });
+  }
+});
+
+// 0.3 DELETE: Delete department by ID
+app.delete('/api/departments/:id', async (req, res) => {
+  const deptId = req.params.id;
+  try {
+    const current = await dbQuery('SELECT id FROM departments WHERE id = ?', [deptId]);
+    if (current.length === 0) {
+      return res.status(404).json({ message: 'Departemen tidak ditemukan!' });
+    }
+    const usedInPO = await dbQuery('SELECT id FROM purchase_orders WHERE department_id = ? LIMIT 1', [deptId]);
+    if (usedInPO.length > 0) {
+      return res.status(400).json({
+        message: 'Departemen tidak dapat dihapus karena masih memiliki data Purchase Order terkait.',
+      });
+    }
+    await dbQuery('DELETE FROM departments WHERE id = ?', [deptId]);
+    res.json({ message: 'Departemen berhasil dihapus' });
+  } catch (error) {
+    console.error('Error deleting department:', error);
+    res.status(500).json({ message: 'Gagal menghapus departemen', error: error.message });
   }
 });
 
@@ -545,7 +671,8 @@ app.get('/api/purchase-orders', async (req, res) => {
              d.nama AS departemen, COALESCE(ba.name, 'off_budget') AS budgetCategory,
              po.is_off_budget AS isOffBudget, po.keterangan,
              po.total_nilai AS totalNilai, u.nama AS submittedBy,
-             po.submitted_at AS submittedAt, po.status, po.rejection_reason AS rejectionReason
+             po.submitted_at AS submittedAt, po.status, po.rejection_reason AS rejectionReason,
+             po.transfer_proof_name AS transferProofName
       FROM purchase_orders po
       JOIN departments d ON po.department_id = d.id
       JOIN users u ON po.submitted_by = u.id
@@ -558,11 +685,22 @@ app.get('/api/purchase-orders', async (req, res) => {
     for (const po of pos) {
       const itemsSql = `
         SELECT id, nama_barang AS namaBarang, jumlah, harga_satuan AS hargaSatuan,
-               total_harga AS totalHarga, rekening_supplier AS rekeningSupplier
+               total_harga AS totalHarga, rekening_supplier AS rekeningSupplier,
+               bank_pemilik AS bankPemilik
         FROM po_items WHERE po_id = ?
       `;
       po.items = await dbQuery(itemsSql, [po.id]);
       po.isOffBudget = !!po.isOffBudget;
+
+      // Fetch approval logs for this PO
+      const logsSql = `
+        SELECT step, approver_name AS approverName, approver_email AS approverEmail,
+               action, DATE_FORMAT(action_at, '%Y-%m-%dT%H:%i:%s') AS actionAt
+        FROM po_approval_logs
+        WHERE po_id = ?
+        ORDER BY step ASC, action_at ASC
+      `;
+      po.approvalLogs = await dbQuery(logsSql, [po.id]);
     }
 
     res.json(pos);
@@ -626,8 +764,8 @@ app.post('/api/purchase-orders', async (req, res) => {
     for (const item of items) {
       const totalHarga = item.jumlah * item.hargaSatuan;
       await dbQuery(
-        'INSERT INTO po_items (po_id, nama_barang, jumlah, harga_satuan, total_harga, rekening_supplier) VALUES (?, ?, ?, ?, ?, ?)',
-        [poId, item.namaBarang, item.jumlah, item.hargaSatuan, totalHarga, item.rekeningSupplier]
+        'INSERT INTO po_items (po_id, nama_barang, jumlah, harga_satuan, total_harga, rekening_supplier, bank_pemilik) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [poId, item.namaBarang, item.jumlah, item.hargaSatuan, totalHarga, item.rekeningSupplier, item.bankPemilik || '']
       );
     }
 
@@ -659,6 +797,7 @@ app.post('/api/purchase-orders', async (req, res) => {
         hargaSatuan: item.hargaSatuan,
         totalHarga: item.jumlah * item.hargaSatuan,
         rekeningSupplier: item.rekeningSupplier,
+        bankPemilik: item.bankPemilik || '',
       })),
       totalNilai,
       submittedBy,
@@ -704,13 +843,27 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
 
       // Determine which step rejected it based on current PO status (e.g., pending_2 -> rejected_2)
       let newStatus = 'rejected';
+      let rejectedStep = 1;
       if (po.status && po.status.startsWith('pending_')) {
         const stepNum = po.status.split('_')[1];
         newStatus = `rejected_${stepNum}`;
+        rejectedStep = parseInt(stepNum, 10);
       }
 
+      const actionAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
       await dbQuery('UPDATE purchase_orders SET status = ?, rejection_reason = ? WHERE id = ?', [newStatus, rejectionReason, poId]);
-      
+
+      // Find the approver's email from the chain for this step
+      const chainStep = APPROVAL_CHAIN.find(s => s.step === rejectedStep);
+      const approverEmail = chainStep ? chainStep.email : '';
+
+      // Insert approval log
+      await dbQuery(
+        'INSERT INTO po_approval_logs (po_id, step, approver_name, approver_email, action, action_at) VALUES (?, ?, ?, ?, \'rejected\', ?)',
+        [poId, rejectedStep, approverName || 'Approver', approverEmail, actionAt]
+      );
+
       // Send rejection email to submitter
       const emailResult = await sendSubmitterEmail(
         { nama: po.submittedBy, email: po.submitterEmail },
@@ -719,11 +872,11 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
         rejectionReason,
         approverName || 'Approver'
       );
-      
+
       console.log(`  PO ${poId} rejected at step ${newStatus}: Email notification sent to submitter`);
-      return res.json({ 
-        message: 'PO berhasil ditolak.', 
-        poId, 
+      return res.json({
+        message: 'PO berhasil ditolak.',
+        poId,
         status: newStatus,
         emailNotification: emailResult
       });
@@ -733,10 +886,21 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
       // Cek apakah ada step berikutnya dalam approval chain
       const nextStep = getNextApprovalStep(po.status);
 
+      // Determine current step number being approved
+      const currentStepNum = APPROVAL_CHAIN.findIndex(s => s.status === po.status) + 1;
+      const currentChainStep = APPROVAL_CHAIN.find(s => s.status === po.status);
+      const actionAt = new Date().toISOString().slice(0, 19).replace('T', ' ');
+
+      // Insert approval log for the current approver
+      await dbQuery(
+        'INSERT INTO po_approval_logs (po_id, step, approver_name, approver_email, action, action_at) VALUES (?, ?, ?, ?, \'approved\', ?)',
+        [poId, currentStepNum, approverName || 'Approver', currentChainStep ? currentChainStep.email : '', actionAt]
+      );
+
       if (nextStep) {
         // Masih ada approver berikutnya — update status ke pending berikutnya & kirim email
         await dbQuery('UPDATE purchase_orders SET status = ? WHERE id = ?', [nextStep.status, poId]);
-        console.log(`  PO ${poId}: ${po.status} → ${nextStep.status}, notifying ${nextStep.email}`);
+        console.log(`  PO ${poId}: ${po.status} \u2192 ${nextStep.status}, notifying ${nextStep.email}`);
 
         const emailResult = await sendApproverEmails(
           [{ nama: nextStep.nama, email: nextStep.email }],
@@ -767,9 +931,9 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
         );
 
         console.log(`  PO ${poId} fully approved: Email notification sent to submitter`);
-        return res.json({ 
-          message: 'PO berhasil disetujui sepenuhnya (Approved).', 
-          poId, 
+        return res.json({
+          message: 'PO berhasil disetujui sepenuhnya (Approved).',
+          poId,
           status: 'approved',
           emailNotification: emailResult
         });
@@ -780,6 +944,71 @@ app.put('/api/purchase-orders/:id/status', async (req, res) => {
   } catch (error) {
     console.error('Error updating PO status:', error);
     res.status(500).json({ message: 'Gagal mengubah status PO', error: error.message });
+  }
+});
+
+// 13. POST: Upload bukti transfer for approved PO (Budget Manager, Admin, Super Admin only)
+app.post('/api/purchase-orders/:id/transfer-proof', async (req, res) => {
+  const poId = parseInt(req.params.id, 10);
+  const { fileName, fileData, uploadedByRole } = req.body;
+
+  const allowedRoles = ['budget manager', 'admin', 'super admin'];
+  if (!uploadedByRole || !allowedRoles.includes(String(uploadedByRole).trim().toLowerCase())) {
+    return res.status(403).json({
+      message: 'Hanya Budget Manager, Admin, dan Super Admin yang dapat mengupload bukti transfer.',
+    });
+  }
+
+  if (!fileName || !fileData) {
+    return res.status(400).json({ message: 'File bukti transfer wajib disertakan!' });
+  }
+
+  try {
+    const poResult = await dbQuery('SELECT id, status FROM purchase_orders WHERE id = ?', [poId]);
+    if (poResult.length === 0) {
+      return res.status(404).json({ message: 'Purchase Order tidak ditemukan!' });
+    }
+    if (poResult[0].status !== 'approved') {
+      return res.status(400).json({ message: 'Bukti transfer hanya dapat diupload untuk PO yang sudah disetujui!' });
+    }
+
+    await dbQuery(
+      'UPDATE purchase_orders SET transfer_proof_name = ?, transfer_proof_data = ? WHERE id = ?',
+      [fileName, fileData, poId]
+    );
+
+    res.json({
+      message: 'Bukti transfer berhasil diupload.',
+      id: poId,
+      transferProofName: fileName,
+    });
+  } catch (error) {
+    console.error('Error uploading transfer proof:', error);
+    res.status(500).json({ message: 'Gagal mengupload bukti transfer', error: error.message });
+  }
+});
+
+// 14. GET: Fetch bukti transfer file for a PO
+app.get('/api/purchase-orders/:id/transfer-proof', async (req, res) => {
+  const poId = parseInt(req.params.id, 10);
+  try {
+    const rows = await dbQuery(
+      'SELECT transfer_proof_name AS fileName, transfer_proof_data AS fileData FROM purchase_orders WHERE id = ?',
+      [poId]
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ message: 'Purchase Order tidak ditemukan!' });
+    }
+    if (!rows[0].fileData) {
+      return res.status(404).json({ message: 'Bukti transfer belum tersedia untuk PO ini.' });
+    }
+    res.json({
+      fileName: rows[0].fileName,
+      fileData: rows[0].fileData,
+    });
+  } catch (error) {
+    console.error('Error fetching transfer proof:', error);
+    res.status(500).json({ message: 'Gagal mengambil bukti transfer', error: error.message });
   }
 });
 

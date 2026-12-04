@@ -7,6 +7,7 @@ export interface BudgetAllocation {
 
 // Department budget data
 export interface Department {
+  id?: number;
   total: number;
   onBudget: number;
   offBudget: number;
@@ -34,6 +35,16 @@ export interface POItem {
   hargaSatuan: number;
   totalHarga: number;
   rekeningSupplier: string;
+  bankPemilik?: string;
+}
+
+// Approval log entry
+export interface ApprovalLog {
+  step: number;
+  approverName: string;
+  approverEmail: string;
+  action: 'approved' | 'rejected';
+  actionAt: string; // ISO datetime string
 }
 
 // Purchase Order
@@ -51,6 +62,8 @@ export interface PurchaseOrder {
   submittedAt: string;
   status: string;
   rejectionReason?: string;
+  approvalLogs?: ApprovalLog[];
+  transferProofName?: string | null;
 }
 
 // PO Form state
@@ -68,6 +81,7 @@ export interface NewItemState {
   jumlah: string;
   hargaSatuan: string;
   rekeningSupplier: string;
+  bankPemilik: string;
 }
 
 // LPJ File

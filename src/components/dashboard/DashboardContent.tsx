@@ -113,8 +113,8 @@ export function DashboardContent() {
   let visibleTransactions = isAdminRole
     ? transactions
     : transactions.filter((tx) =>
-        !currentUserName || (tx.submittedBy || '').trim().toLowerCase() === currentUserName
-      );
+      !currentUserName || (tx.submittedBy || '').trim().toLowerCase() === currentUserName
+    );
 
   if (searchTx) {
     visibleTransactions = visibleTransactions.filter(tx =>
@@ -165,7 +165,7 @@ export function DashboardContent() {
               {/* Left: totals */}
               <div style={{ flex: '1', minWidth: '280px' }}>
                 <div style={{ fontSize: '12px', color: '#64748b', marginBottom: '8px', letterSpacing: '0.05em', textTransform: 'uppercase', fontWeight: '600' }}>
-                  Total Budget Perusahaan
+                  Total Budget Gereja
                 </div>
                 <div style={{ fontSize: '36px', fontWeight: '700', color: '#0f172a', marginBottom: '12px', letterSpacing: '-0.02em' }}>
                   {formatRupiah(totalAll)}

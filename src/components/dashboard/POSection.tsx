@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { FileText, File, Trash2, CheckCircle2, XCircle, Plus, X, Clock, User, ChevronRight } from 'lucide-react';
+import { FileText, File, Trash2, CheckCircle2, XCircle, Plus, X, Clock, User, ChevronRight, ArrowRight } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
 import { formatRupiah } from '@/lib/utils';
 import { PurchaseOrder } from '@/lib/types';
@@ -148,12 +148,12 @@ export function POSection() {
         </div>
 
         <div style={{
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-          gap: '12px',
-          alignItems: 'stretch'
+          display: 'flex',
+          alignItems: 'stretch',
+          gap: '8px',
+          flexWrap: 'wrap',
         }}>
-          {APPROVAL_STEPS.map((s) => {
+          {APPROVAL_STEPS.map((s, idx) => {
             const state = getStepStatus(s.step, po.status);
 
             let bg = '#f8fafc';
@@ -190,58 +190,69 @@ export function POSection() {
             const log = po.approvalLogs?.find(l => l.step === s.step);
 
             return (
-              <div
-                key={s.step}
-                style={{
-                  background: bg,
-                  border: `1px solid ${border}`,
-                  borderRadius: '10px',
-                  padding: '14px',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  position: 'relative',
-                  transition: 'all 0.2s ease',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '10px', fontWeight: '700', color: textColor, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                      Step {s.step}
-                    </span>
-                    <span style={{ fontSize: '10px', fontWeight: '700', padding: '2px 6px', borderRadius: '4px', background: badgeBg, color: badgeText }}>
-                      {statusText}
-                    </span>
-                  </div>
-                  <div style={{ fontSize: '13px', fontWeight: '700', color: textColor, marginBottom: '2px' }}>
-                    {s.name}
-                  </div>
-                  <div style={{ fontSize: '11px', color: textColor, opacity: 0.8, wordBreak: 'break-all' }}>
-                    {s.email}
-                  </div>
-                </div>
-                {/* Timestamp — only shown when step has been acted on */}
-                {log && (
-                  <div style={{
-                    marginTop: '10px',
-                    paddingTop: '8px',
-                    borderTop: `1px solid ${border}`,
+              <React.Fragment key={s.step}>
+                <div
+                  style={{
+                    flex: '1 1 130px',
+                    minWidth: '130px',
+                    background: bg,
+                    border: `1px solid ${border}`,
+                    borderRadius: '10px',
+                    padding: '14px',
                     display: 'flex',
-                    alignItems: 'center',
-                    gap: '4px',
-                  }}>
-                    <Clock size={10} color={textColor} style={{ opacity: 0.7, flexShrink: 0 }} />
-                    <span style={{ fontSize: '10px', color: textColor, opacity: 0.8, lineHeight: '1.3' }}>
-                      {new Date(log.actionAt).toLocaleDateString('id-ID', {
-                        day: '2-digit', month: 'short', year: 'numeric'
-                      })}{' '}
-                      {new Date(log.actionAt).toLocaleTimeString('id-ID', {
-                        hour: '2-digit', minute: '2-digit'
-                      })}
-                    </span>
+                    flexDirection: 'column',
+                    justifyContent: 'space-between',
+                    position: 'relative',
+                    transition: 'all 0.2s ease',
+                  }}
+                >
+                  <div>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                      <span style={{ fontSize: '10px', fontWeight: '700', color: textColor, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        Step {s.step}
+                      </span>
+                      <span style={{ fontSize: '10px', fontWeight: '700', padding: '2px 6px', borderRadius: '4px', background: badgeBg, color: badgeText }}>
+                        {statusText}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '13px', fontWeight: '700', color: textColor, marginBottom: '2px' }}>
+                      {s.name}
+                    </div>
+                    <div style={{ fontSize: '11px', color: textColor, opacity: 0.8, wordBreak: 'break-all' }}>
+                      {s.email}
+                    </div>
+                  </div>
+                  {/* Timestamp — only shown when step has been acted on */}
+                  {log && (
+                    <div style={{
+                      marginTop: '10px',
+                      paddingTop: '8px',
+                      borderTop: `1px solid ${border}`,
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                    }}>
+                      <Clock size={10} color={textColor} style={{ opacity: 0.7, flexShrink: 0 }} />
+                      <span style={{ fontSize: '10px', color: textColor, opacity: 0.8, lineHeight: '1.3' }}>
+                        {new Date(log.actionAt).toLocaleDateString('id-ID', {
+                          day: '2-digit', month: 'short', year: 'numeric'
+                        })}{' '}
+                        {new Date(log.actionAt).toLocaleTimeString('id-ID', {
+                          hour: '2-digit', minute: '2-digit'
+                        })}
+                      </span>
+                    </div>
+                  )}
+                </div>
+                {idx < APPROVAL_STEPS.length - 1 && (
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <ArrowRight
+                      size={18}
+                      color={state === 'approved' ? '#16a34a' : '#94a3b8'}
+                    />
                   </div>
                 )}
-              </div>
+              </React.Fragment>
             );
           })}
         </div>
